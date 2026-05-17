@@ -171,7 +171,7 @@ hiddenimports_list += collect_submodules('algorithm')
 a = Analysis(
     ['main.py'],
     pathex=[str(PROJECT_ROOT)],
-    binaries=collect_dynamic_libs('torch'),
+    binaries=[],
     datas=datas_list,
     hiddenimports=hiddenimports_list,
     win_private_assemblies=False,
