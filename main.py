@@ -17,6 +17,7 @@ from ui_adapter.data_management.window import DataManagementWindow
 from ui_adapter.data_management.site_module import SiteManagementModule
 from ui_adapter.data_management.batch_module import BatchManagementModule
 from ui_adapter.data_management.staleness_module import DataStalenessModule
+from ui_adapter.data_management.prediction_history_module import PredictionHistoryModule
 import pyinstaller_utils as pkgutil
 
 
@@ -521,6 +522,7 @@ class DiseasePredictionApp(QMainWindow):
         # 数据管理按钮
         self.data_mgmt_btn = QPushButton('🗂️ 数据管理')
         self.data_mgmt_btn.setStyleSheet("font-size:33px;")
+
         self.data_mgmt_btn.setObjectName("dataMgmtBtn")
         self.data_mgmt_btn.clicked.connect(self.open_data_management)
         row1.addWidget(self.data_mgmt_btn)
@@ -653,6 +655,7 @@ class DiseasePredictionApp(QMainWindow):
         window.register_module(SiteManagementModule())
         window.register_module(BatchManagementModule())
         window.register_module(DataStalenessModule())
+        window.register_module(PredictionHistoryModule())
         window.data_updated.connect(self.update_area_options)
         window.exec_()
 
@@ -834,6 +837,11 @@ class DiseasePredictionApp(QMainWindow):
             self.prediction_result = result
             self.current_site_id = site_id
 
+            # 保存点位和批次名称到预测记录中
+            selected_data = self.batch_combo.currentData()
+            self._pending_prediction["site_name"] = selected_data.get("site_name", "")
+            self._pending_prediction["batch_name"] = selected_data.get("batch_name", "")
+
             # 短暂停留后切换页面
             QTimer.singleShot(1, self._on_prediction_complete)
 
@@ -864,6 +872,13 @@ class DiseasePredictionApp(QMainWindow):
         def _do_switch():
             self.stacked_widget.setCurrentIndex(1)
             self.update_visualization()
+            # 更新完图表后再保存预测历史
+            self._save_prediction_history(
+                self.prediction_result,
+                self.current_site_id,
+                self._pending_prediction["batch_id"],
+                self._pending_prediction["model_type"]
+            )
 
         self.progress_dialog.hide_with_animation(_do_switch)
 
@@ -886,6 +901,35 @@ class DiseasePredictionApp(QMainWindow):
             prediction_result=self.prediction_result,
             site_id=self.current_site_id
         )
+
+    def _save_prediction_history(self, result, site_id, batch_id, model_type):
+        """保存预测历史记录"""
+        try:
+            from ui_adapter.prediction_history_db import (
+                figure_to_bytes, save_prediction_history
+            )
+            # 获取点位和批次名称（从下拉框数据中获取）
+            site_name = self._pending_prediction.get("site_name", "")
+            batch_name = self._pending_prediction.get("batch_name", "")
+
+            # 将图表转换为字节数据
+            chart_bytes = figure_to_bytes(self.figure)
+
+            # 保存到数据库
+            save_prediction_history(
+                site_id=site_id,
+                batch_id=batch_id,
+                site_name=site_name,
+                batch_name=batch_name,
+                model_type=model_type,
+                chart_image_bytes=chart_bytes
+            )
+            print(f"[预测历史] 已保存记录：{site_name} - {batch_name}")
+        except Exception as e:
+            # 保存失败不应该影响预测流程，只打印日志
+            import traceback
+            print(f"[预测历史] 保存失败：{e}")
+            traceback.print_exc()
 
 
 if __name__ == '__main__':
