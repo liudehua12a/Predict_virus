@@ -25,7 +25,7 @@ class DataStalenessModule(ManagementModule):
             "当最近一次预测记录距今超过设定天数时，系统将拒绝启动预测并提示更新数据。\n"
             "选择「无限制」则不检查数据时效，始终允许启动预测。"
         )
-        desc_label.setStyleSheet("color: #64748B; font-size: 13px; line-height: 1.6;")
+        desc_label.setStyleSheet("color: #64748B; font-size: 20px; line-height: 1.6;")
         desc_label.setWordWrap(True)
         layout.addWidget(desc_label)
 
@@ -52,14 +52,16 @@ class DataStalenessModule(ManagementModule):
         row = QHBoxLayout()
         row.setSpacing(12)
 
-        row.addWidget(QLabel("允许的最大时间差:"))
+        max_label = QLabel("允许的最大时间差:")
+        max_label.setStyleSheet("font-size: 18px;")
+        row.addWidget(max_label)
 
         self.threshold_combo = QComboBox()
         self.threshold_combo.addItems(["3天", "7天", "无限制"])
         self.threshold_combo.setStyleSheet("""
             QComboBox {
                 padding: 6px 12px;
-                font-size: 14px;
+                font-size: 22px;
                 border: 1px solid #CBD5E1;
                 border-radius: 6px;
                 background: white;
@@ -72,8 +74,9 @@ class DataStalenessModule(ManagementModule):
         self.threshold_combo.currentTextChanged.connect(self._on_threshold_changed)
         row.addWidget(self.threshold_combo)
 
-        row.addWidget(QLabel("（超过此天数则提示数据过久，无限制则不限制）"))
-        row.addStretch()
+        hint_label = QLabel("（超过此天数则提示数据过久，无限制则不限制）")
+        hint_label.setStyleSheet("font-size: 18px;")
+        row.addWidget(hint_label)
 
         card_layout.addLayout(row)
         layout.addWidget(card)
@@ -84,7 +87,7 @@ class DataStalenessModule(ManagementModule):
         status_layout = QVBoxLayout(status_card)
 
         self.status_label = QLabel()
-        self.status_label.setStyleSheet("font-size: 14px; color: #334155;")
+        self.status_label.setStyleSheet("font-size: 22px; color: #334155;")
         status_layout.addWidget(self.status_label)
 
         layout.addWidget(status_card)

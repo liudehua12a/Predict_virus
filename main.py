@@ -41,7 +41,7 @@ class StepCard(QWidget):
         super().__init__(parent)
         self.setObjectName("StepCard")
         self.setProperty("class", "StepCard")
-        self.setFixedSize(240, 160)
+        self.setFixedSize(360, 240)
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignCenter)
         layout.setContentsMargins(15, 15, 15, 15)
@@ -52,14 +52,14 @@ class StepCard(QWidget):
         number_label.setObjectName("StepNumber")
         number_label.setProperty("class", "StepNumber")
         number_label.setAlignment(Qt.AlignCenter)
-        number_label.setFixedSize(36, 36)
+        number_label.setFixedSize(50, 50)
 
         # 步骤图标
         icon_label = QLabel(icon, self)
         icon_label.setObjectName("StepIcon")
         icon_label.setProperty("class", "StepIcon")
         icon_label.setAlignment(Qt.AlignCenter)
-        icon_label.setFixedHeight(50)
+        icon_label.setFixedHeight(55)
 
         # 步骤描述
         desc_label = QLabel(description, self)
@@ -67,7 +67,7 @@ class StepCard(QWidget):
         desc_label.setProperty("class", "StepDescription")
         desc_label.setAlignment(Qt.AlignCenter)
         desc_label.setWordWrap(True)
-        desc_label.setStyleSheet("font-size: 14px; line-height: 1.4;")
+        desc_label.setStyleSheet("font-size: 27px; line-height: 1.4;")
 
         layout.addWidget(number_label, alignment=Qt.AlignCenter)
         layout.addWidget(icon_label, alignment=Qt.AlignCenter)
@@ -155,7 +155,7 @@ class ProgressDialog(QWidget):
         self.title_label = QLabel("模型预测中", self)
         self.title_label.setAlignment(Qt.AlignCenter)
         self.title_label.setStyleSheet("""
-            font-size: 20px;
+            font-size: 24px;
             font-weight: bold;
             color: #1B5E20;
             background-color: transparent;
@@ -192,7 +192,7 @@ class ProgressDialog(QWidget):
         self.percent_label = QLabel("0%", self)
         self.percent_label.setAlignment(Qt.AlignCenter)
         self.percent_label.setStyleSheet("""
-            font-size: 14px;
+            font-size: 18px;
             font-weight: bold;
             color: #52c41a;
             background-color: transparent;
@@ -202,7 +202,7 @@ class ProgressDialog(QWidget):
         self.status_label = QLabel("正在加载历史数据...", self)
         self.status_label.setAlignment(Qt.AlignCenter)
         self.status_label.setStyleSheet("""
-            font-size: 14px;
+            font-size: 18px;
             color: #666666;
             background-color: transparent;
         """)
@@ -289,7 +289,7 @@ class WelcomeWidget(QWidget):
         title_label = QLabel('欢迎使用玉米病害智能预测软件', self)
         title_label.setAlignment(Qt.AlignCenter)
         title_label.setStyleSheet("""
-            font-size: 30px;
+            font-size: 54px;
             font-weight: bold;
             color: #1B5E20; /* 深绿色 */
             letter-spacing: 2px;
@@ -316,7 +316,7 @@ class WelcomeWidget(QWidget):
         footer_label = QLabel('© 2026病害预测软件', self)
         footer_label.setAlignment(Qt.AlignCenter)
         footer_label.setStyleSheet("""
-            font-size: 15px;
+            font-size: 18px;
             color: #000000; /* 适应浅色背景的深灰色 */
             margin-top: 150px;
         """)
@@ -372,7 +372,7 @@ class WelcomeWidget(QWidget):
             /* 步骤描述文字 */
             #myWelcomePage .StepDescription {{
                 color: #333333;
-                font-size: 14px;
+                font-size: 27px;
                 background-color: transparent;
             }}
         """)
@@ -402,7 +402,7 @@ class DiseasePredictionApp(QMainWindow):
                 background-color: #F4F7F4; 
                 color: #2C3E50; 
                 font-family: "Microsoft YaHei UI", "PingFang SC", "SimHei", sans-serif;
-                font-size: 20px;
+                font-size: 32px;
             }
 
             /* 顶部控制面板：纯白卡片 + 细微边框 */
@@ -420,7 +420,7 @@ class DiseasePredictionApp(QMainWindow):
                 border-radius: 6px;
                 padding: 10px 20px;
                 color: #334155;
-                font-size: 18px;
+                font-size: 33px;
             }
             QComboBox:hover, QComboBox:focus {
                 border-color: #4CAF50; /* 悬浮时显示自然绿 */
@@ -490,53 +490,69 @@ class DiseasePredictionApp(QMainWindow):
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(16)
 
-        # 顶部功能区 - 卡片化设计
+        # 顶部功能区 - 卡片化设计（两行布局）
         control_panel = QWidget()
         control_panel.setObjectName("controlPanel")
-        control_panel.setMinimumHeight(60)
-        top_layout = QHBoxLayout(control_panel)
+        control_panel.setMinimumHeight(120)
+        top_layout = QVBoxLayout(control_panel)
         top_layout.setContentsMargins(10, 10, 10, 10)
-        top_layout.setSpacing(24)
+        top_layout.setSpacing(16)
 
-        # 返回首页按钮
+        # 第一行：导入Excel | 数据管理 | 预测模型（平均分布，两端有元素）
+        row1 = QHBoxLayout()
+        row1.setSpacing(40)
+        row1.setContentsMargins(5, 5, 5, 5)
+
+        # 返回首页按钮（隐藏但保留位置）
         self.back_btn = QPushButton('🔙 返回')
         self.back_btn.setObjectName("backBtn")
         self.back_btn.clicked.connect(self.go_home)
         self.back_btn.setVisible(False)
-        top_layout.addWidget(self.back_btn)
+        self.back_btn.setStyleSheet("font-size:33px;")
+        row1.addWidget(self.back_btn)
 
         # Excel导入按钮
-        self.import_btn = QPushButton('📊 导入Excel')
-        self.import_btn.setStyleSheet("font-size:14px;")
+        self.import_btn = QPushButton('📊 导入病害调查数据(Excel格式)')
+        self.import_btn.setStyleSheet("font-size:33px;")
         self.import_btn.setObjectName("importBtn")
         self.import_btn.clicked.connect(self.import_excel)
-        top_layout.addWidget(self.import_btn)
+        row1.addWidget(self.import_btn)
 
         # 数据管理按钮
         self.data_mgmt_btn = QPushButton('🗂️ 数据管理')
-        self.data_mgmt_btn.setStyleSheet("font-size:14px;")
+        self.data_mgmt_btn.setStyleSheet("font-size:33px;")
         self.data_mgmt_btn.setObjectName("dataMgmtBtn")
         self.data_mgmt_btn.clicked.connect(self.open_data_management)
-        top_layout.addWidget(self.data_mgmt_btn)
+        row1.addWidget(self.data_mgmt_btn)
 
         # 模型选择
         model_layout = QHBoxLayout()
         model_layout.setSpacing(8)
         model_label = QLabel('预测模型:')
-        model_label.setStyleSheet("font-weight:bold;font-size:20px;")
+        model_label.setStyleSheet("font-weight:bold;font-size:33px;")
         self.model_combo = QComboBox()
+        self.model_combo.setStyleSheet("font-size:33px;")
         self.model_combo.addItems(['XGBoost', 'LSTM', 'LSTM-XGBoost 融合模型'])
         model_layout.addWidget(model_label)
         model_layout.addWidget(self.model_combo)
-        top_layout.addLayout(model_layout)
+        row1.addLayout(model_layout)
+
+        top_layout.addLayout(row1)
+
+        # 第二行：目标区域(站点+批次下拉) | 开始预测（两端对齐，无空白）
+        row2 = QHBoxLayout()
+        row2.setSpacing(40)
+        row2.setContentsMargins(5, 5, 5, 5)
 
         # 区域选择
         area_layout = QHBoxLayout()
         area_layout.setSpacing(8)
         area_label = QLabel('目标区域:')
-        area_label.setStyleSheet("font-weight:bold;font-size:20px;")
+        area_label.setStyleSheet("font-weight:bold;font-size:33px;")
         self.area_combo = QComboBox()
+        self.area_combo.setStyleSheet("font-size:33px;")
         self.batch_combo = QComboBox()
+        self.batch_combo.setStyleSheet("font-size:33px;")
 
         # 初始化区域选项
         self.update_area_options()
@@ -547,14 +563,16 @@ class DiseasePredictionApp(QMainWindow):
         area_layout.addWidget(area_label)
         area_layout.addWidget(self.area_combo)
         area_layout.addWidget(self.batch_combo)
-        top_layout.addLayout(area_layout)
+        row2.addLayout(area_layout)
 
         # 预测按钮
         self.predict_btn = QPushButton('▶ 开始预测')
-        self.predict_btn.setStyleSheet("font-size:14px;")
+        self.predict_btn.setStyleSheet("font-size:33px;")
         self.predict_btn.setObjectName("predictBtn")
         self.predict_btn.clicked.connect(self.start_prediction)
-        top_layout.addWidget(self.predict_btn)
+        row2.addWidget(self.predict_btn)
+
+        top_layout.addLayout(row2)
 
         main_layout.addWidget(control_panel)
 
@@ -661,7 +679,7 @@ class DiseasePredictionApp(QMainWindow):
                 padding: 10px 20px;
                 color: #4CAF50;
                 font-weight: bold;
-                font-size: 14px;
+                font-size: 18px;
                 min-width: 140px;
             }
             QPushButton:hover {
@@ -686,7 +704,7 @@ class DiseasePredictionApp(QMainWindow):
 
         desc = QLabel('您可以下载标准 Excel 模板后再填充数据，\n也可以直接导入已有的数据文件。')
         desc.setAlignment(Qt.AlignCenter)
-        desc.setStyleSheet("font-size: 14px; color: #334155;")
+        desc.setStyleSheet("font-size: 18px; color: #334155;")
         layout.addWidget(desc)
 
         btn_layout = QHBoxLayout()

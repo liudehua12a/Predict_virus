@@ -244,7 +244,7 @@ def visualize_prediction(figure, canvas, prediction_result, site_id):
     ax1.set_facecolor('#FFFFFF')
 
     # 字体颜色改为深灰/浅灰，适应白底
-    ax1.set_title('未来一周病害发病程度与天气预测', fontsize=18, fontweight='bold', color='#333333', pad=38)
+    ax1.set_title('未来一周病害发病程度与天气预测', fontsize=18, fontweight='bold', color='#333333', pad=20)
     ax1.set_xlabel('日期', fontsize=12, color='#666666')
     ax1.set_ylabel('发病程度', fontsize=12, color='#666666')
     ax2.set_ylabel('平均温度 (°C)', color='#1890FF', fontsize=12)
@@ -378,12 +378,12 @@ def visualize_prediction(figure, canvas, prediction_result, site_id):
     # [修改] 图例文字颜色改回深灰 '#333333'
     lines1, labels1 = ax1.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
-    ax1.legend(lines1 + lines2, labels1 + labels2, loc='lower center',
-               bbox_to_anchor=(0.5, 1.02), ncol=4, frameon=False,
+    ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper center',
+               bbox_to_anchor=(0.5, 1.01), ncol=4, frameon=False,
                fontsize=12, handletextpad=0.5, columnspacing=1.5,
                labelcolor='#333333')
 
-    figure.tight_layout(rect=[0, 0, 0.98, 1.0])
+    figure.tight_layout(rect=[0, 0.03, 1, 1])
 
     # ====== 5. 交互式悬停提示框逻辑 ======
     # [修改] 游标线改为柔和的灰色

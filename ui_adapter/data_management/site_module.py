@@ -130,9 +130,9 @@ class SiteManagementModule(ManagementModule):
             edit_btn.setMinimumWidth(45)  # 限制最小宽度
             edit_btn.setStyleSheet("""
                 QPushButton {
-                    padding: 4px 8px; 
-                    font-size: 12px; 
-                    border: 1px solid #CBD5E1; 
+                    padding: 4px 8px;
+                    font-size: 18px;
+                    border: 1px solid #CBD5E1;
                     border-radius: 4px;
                     background-color: white;
                     color: #334155;
@@ -146,9 +146,9 @@ class SiteManagementModule(ManagementModule):
             del_btn.setMinimumWidth(45)  # 限制最小宽度
             del_btn.setStyleSheet("""
                 QPushButton {
-                    padding: 4px 8px; 
-                    font-size: 12px; 
-                    border: 1px solid #CBD5E1; 
+                    padding: 4px 8px;
+                    font-size: 18px;
+                    border: 1px solid #CBD5E1;
                     border-radius: 4px;
                     background-color: white;
                     color: #EF4444;

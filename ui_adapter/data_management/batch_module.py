@@ -200,9 +200,9 @@ class BatchManagementModule(ManagementModule):
             edit_btn.setMinimumWidth(45)
             edit_btn.setStyleSheet("""
                 QPushButton {
-                    padding: 4px 1px; 
-                    font-size: 12px; 
-                    border: 1px solid #CBD5E1; 
+                    padding: 4px 1px;
+                    font-size: 18px;
+                    border: 1px solid #CBD5E1;
                     border-radius: 4px;
                     background-color: white;
                     color: #334155;
@@ -216,9 +216,9 @@ class BatchManagementModule(ManagementModule):
             del_btn.setMinimumWidth(45)
             del_btn.setStyleSheet("""
                 QPushButton {
-                    padding: 4px 1px; 
-                    font-size: 12px; 
-                    border: 1px solid #CBD5E1; 
+                    padding: 4px 1px;
+                    font-size: 18px;
+                    border: 1px solid #CBD5E1;
                     border-radius: 4px;
                     background-color: white;
                     color: #EF4444;

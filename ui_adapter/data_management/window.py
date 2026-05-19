@@ -35,7 +35,7 @@ class DataManagementWindow(QDialog):
         sidebar_layout.setSpacing(4)
 
         title = QLabel("数据管理")
-        title.setStyleSheet("font-size: 16px; font-weight: bold; color: #1B5E20; padding: 4px;")
+        title.setStyleSheet("font-size: 26px; font-weight: bold; color: #1B5E20; padding: 4px;")
         sidebar_layout.addWidget(title)
 
         self.module_list = QListWidget()
@@ -60,7 +60,7 @@ class DataManagementWindow(QDialog):
             #moduleList {
                 border: none;
                 background: transparent;
-                font-size: 14px;
+                font-size: 22px;
             }
             #moduleList::item {
                 padding: 8px 12px;
