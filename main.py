@@ -873,14 +873,14 @@ class DiseasePredictionApp(QMainWindow):
             return
 
         # 调用 adapter 中的可视化方法
-        from ui_adapter.adapter import visualize_prediction
+        from ui_adapter.adapter import visualize_prediction_with_history
 
         # 确保不会重复绑定事件
         if hasattr(self, 'hover_cid'):
             self.figure.canvas.mpl_disconnect(self.hover_cid)
 
         # 调用可视化函数
-        self.hover_cid = visualize_prediction(
+        self.hover_cid = visualize_prediction_with_history(
             figure=self.figure,
             canvas=self.canvas,
             prediction_result=self.prediction_result,
