@@ -3,6 +3,12 @@ import os
 os.environ['KMP_DUPLICATE_LIB_OK'] = 'True'
 os.environ['OMP_NUM_THREADS'] = '1'
 import sys
+
+# 修复 PyInstaller 打包后 xgboost 找不到 DLL 的问题
+# sys.base_prefix 在 frozen 状态下指向临时解压目录，需要指向真实 conda 环境
+if getattr(sys, 'frozen', False):
+    sys.base_prefix = sys.prefix
+
 import torch
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QHBoxLayout, QLabel, QComboBox, QPushButton,

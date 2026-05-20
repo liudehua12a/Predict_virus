@@ -79,6 +79,7 @@ hiddenimports_list = [
     'sklearn',
     'sklearn.utils._cython_blas',
     'sklearn.neighbors._typedefs',
+    'sklearn.impute',
     'xgboost',
     'xgboost.core',
     'joblib',
@@ -155,14 +156,21 @@ hiddenimports_list = [
     'ui_adapter.data_management.site_module',
     'ui_adapter.data_management.batch_module',
     'ui_adapter.data_management.staleness_module',
+    'ui_adapter.data_management.prediction_history_module',
     'ui_adapter.data_management.dialogs.site_edit_dialog',
     'ui_adapter.data_management.dialogs.batch_edit_dialog',
+    'ui_adapter.data_management.dialogs.chart_viewer_dialog',
     'pyinstaller_utils',
 ]
 
 # 收集算法模块的所有数据文件和子模块
 datas_list += collect_data_files('algorithm')
 hiddenimports_list += collect_submodules('algorithm')
+
+# xgboost 整个包目录（包含 VERSION 和 Python 源码，确保数据文件可用）
+datas_list += [
+    (r'C:\Users\x1326\miniconda3\envs\Predict_virus\Lib\site-packages\xgboost', 'xgboost'),
+]
 
 # ============================================================
 # 构建 Analysis
@@ -171,7 +179,10 @@ hiddenimports_list += collect_submodules('algorithm')
 a = Analysis(
     ['main.py'],
     pathex=[str(PROJECT_ROOT)],
-    binaries=[],
+    binaries=[
+        # xgboost 原生库（位于 Library/bin，不在 xgboost 包目录下，collect_dynamic_libs 无法自动找到）
+        (r'C:\Users\x1326\miniconda3\envs\Predict_virus\Library\bin\xgboost.dll', 'xgboost/lib'),
+    ] + collect_dynamic_libs('xgboost'),
     datas=datas_list,
     hiddenimports=hiddenimports_list,
     win_private_assemblies=False,
