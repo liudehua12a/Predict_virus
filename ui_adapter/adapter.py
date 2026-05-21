@@ -567,7 +567,6 @@ def visualize_prediction_with_history(figure, canvas, prediction_result, site_id
             prediction_dates = [_normalize_ui_date(item.get('date')) for item in disease_rows]
             prediction_dates = [date_text for date_text in prediction_dates if date_text]
             break
-
     history_rows = []
     if batch_id is not None and prediction_dates:
         history_rows = get_recent_observation_context(
@@ -579,6 +578,7 @@ def visualize_prediction_with_history(figure, canvas, prediction_result, site_id
 
     # The x-axis is a shared timeline: real survey dates first, prediction dates second.
     history_dates = [row['date'] for row in history_rows]
+    display_dates = history_dates + [d + '(当前日期)' if i == 0 else d for i, d in enumerate(prediction_dates)]
     global_dates = history_dates + prediction_dates
     global_x = list(range(len(global_dates)))
     prediction_start_idx = len(history_dates)
@@ -701,7 +701,7 @@ def visualize_prediction_with_history(figure, canvas, prediction_result, site_id
 
     if global_x:
         ax1.set_xticks(global_x)
-        ax1.set_xticklabels([date_text[5:] for date_text in global_dates],
+        ax1.set_xticklabels([d[5:] for d in display_dates],
                             rotation=0, ha='center', fontsize=10)
 
     max_val = max_val - max_val % 10 + 15 if max_val > 0 else 100
