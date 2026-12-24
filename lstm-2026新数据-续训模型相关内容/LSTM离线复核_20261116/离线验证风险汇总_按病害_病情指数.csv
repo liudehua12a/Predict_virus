@@ -1,0 +1,4 @@
+﻿disease_key,disease_cn,risk_basis,n,exact_match_count,underpredict_count,overpredict_count,actual_low_count,actual_medium_count,actual_high_count,pred_low_count,pred_medium_count,pred_high_count,exact_match_rate,underpredict_rate,overpredict_rate
+blight,大斑病,病情指数,105,102,3,0,99,4,2,100,5,0,0.9714285714285714,0.02857142857142857,0.0
+gray,灰斑病,病情指数,102,89,5,8,76,22,4,73,25,4,0.8725490196078431,0.049019607843137254,0.0784313725490196
+white,白斑病,病情指数,104,90,14,0,90,11,3,104,0,0,0.8653846153846154,0.1346153846153846,0.0
