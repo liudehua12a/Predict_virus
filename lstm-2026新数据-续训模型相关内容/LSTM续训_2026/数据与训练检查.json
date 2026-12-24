@@ -1,0 +1,479 @@
+{
+  "survey_rows": 649,
+  "survey_sites": 27,
+  "survey_site_block_plots": 58,
+  "survey_site_date_groups": 286,
+  "survey_date_min": "2026-06-02",
+  "survey_date_max": "2026-10-12",
+  "weather_raw_rows": 830544,
+  "weather_unique_site_day_hour_rows": 116328,
+  "weather_duplicate_rows_removed": 714216,
+  "weather_duplicate_conflicting_keys_by_field": {
+    "气温(℃)": 0,
+    "地温(℃)": 0,
+    "降水量(mm)": 0,
+    "风速(m/s)": 0,
+    "气压(hPa)": 0,
+    "太阳辐射(W/m²)": 0,
+    "相对湿度(%)": 0,
+    "土壤湿度(m³/m³)": 0
+  },
+  "missing_feature_policy": "For each disease independently, use that disease bundle's scaler means for absent features; these standardize to zero.",
+  "per_disease_feature_maps": {
+    "gray": {
+      "missing_target_rows": 0,
+      "panel_site_count": 27,
+      "survey_plot_trajectories": 58,
+      "fine_tune_transitions": 591,
+      "pretrained_scaler_used": true
+    },
+    "blight": {
+      "missing_target_rows": 0,
+      "panel_site_count": 27,
+      "survey_plot_trajectories": 58,
+      "fine_tune_transitions": 591,
+      "pretrained_scaler_used": true
+    },
+    "white": {
+      "missing_target_rows": 0,
+      "panel_site_count": 27,
+      "survey_plot_trajectories": 58,
+      "fine_tune_transitions": 591,
+      "pretrained_scaler_used": true
+    }
+  },
+  "site_id_map": {
+    "定2026-001": 1,
+    "定2026-002": 2,
+    "定2026-003": 3,
+    "定2026-004": 4,
+    "定2026-005": 5,
+    "定2026-006": 6,
+    "定2026-007": 7,
+    "定2026-008": 8,
+    "定2026-009": 9,
+    "定2026-010": 10,
+    "定2026-011": 11,
+    "定2026-012": 12,
+    "定2026-013": 13,
+    "定2026-014": 14,
+    "定2026-015": 15,
+    "定2026-016": 16,
+    "定2026-017": 17,
+    "定2026-018": 18,
+    "定2026-019": 19,
+    "定2026-020": 20,
+    "定2026-021": 21,
+    "定2026-022": 22,
+    "定2026-023": 23,
+    "定2026-024": 24,
+    "定2026-025": 25,
+    "定2026-026": 26,
+    "定2026-027": 27
+  },
+  "block_id_map": {
+    "定2026-001|1": 1,
+    "定2026-001|2": 2,
+    "定2026-001|3": 3,
+    "定2026-002|1": 4,
+    "定2026-002|2": 5,
+    "定2026-002|3": 6,
+    "定2026-003|1": 7,
+    "定2026-003|2": 8,
+    "定2026-003|3": 9,
+    "定2026-004|勐嘎大新寨村1": 10,
+    "定2026-004|勐嘎大新寨村2": 11,
+    "定2026-004|勐嘎大新寨村3": 12,
+    "定2026-005|德宏州农科所地块一": 13,
+    "定2026-005|德宏州农科所地块三": 14,
+    "定2026-005|德宏州农科所地块二": 15,
+    "定2026-005|德宏州农科所地块四": 16,
+    "定2026-006|德宏江东地块一": 17,
+    "定2026-006|德宏江东地块三": 18,
+    "定2026-007|德宏江东地块二": 19,
+    "定2026-008|1": 20,
+    "定2026-009|2": 21,
+    "定2026-010|3": 22,
+    "定2026-011|普洱石膏箐村地块一": 23,
+    "定2026-011|普洱石膏箐村地块三": 24,
+    "定2026-011|普洱石膏箐村地块二": 25,
+    "定2026-012|普洱蚌弄村地块一": 26,
+    "定2026-012|普洱蚌弄村地块三": 27,
+    "定2026-012|普洱蚌弄村地块二": 28,
+    "定2026-013|泸定监测点1": 29,
+    "定2026-013|泸定监测点2": 30,
+    "定2026-013|泸定监测点3": 31,
+    "定2026-014|泸定监测点4": 32,
+    "定2026-014|泸定监测点5": 33,
+    "定2026-014|泸定监测点6": 34,
+    "定2026-015|泸定监测点7": 35,
+    "定2026-015|泸定监测点8": 36,
+    "定2026-015|泸定监测点9": 37,
+    "定2026-016|板桥镇B1": 38,
+    "定2026-016|板桥镇B2": 39,
+    "定2026-016|板桥镇B3": 40,
+    "定2026-017|长底乡2-1": 41,
+    "定2026-017|长底乡3-1": 42,
+    "定2026-018|长底乡水1-1": 43,
+    "定2026-019|阿岗镇C1": 44,
+    "定2026-019|阿岗镇C2": 45,
+    "定2026-019|阿岗镇C3": 46,
+    "定2026-020|A号地": 47,
+    "定2026-020|B号地": 48,
+    "定2026-020|C号地": 49,
+    "定2026-021|水磨镇白果坪": 50,
+    "定2026-022|水磨镇郭家坝村": 51,
+    "定2026-023|漩口镇孙文路": 52,
+    "定2026-024|铁坪山1": 53,
+    "定2026-025|铁坪山2": 54,
+    "定2026-026|铁坪山3": 55,
+    "定2026-027|顺江村1": 56,
+    "定2026-027|顺江村2": 57,
+    "定2026-027|顺江村3": 58
+  },
+  "weather_site_coverage": {
+    "定2026-001": [
+      "2026-03-22",
+      "2026-09-14"
+    ],
+    "定2026-002": [
+      "2026-03-22",
+      "2026-09-14"
+    ],
+    "定2026-003": [
+      "2026-03-22",
+      "2026-09-16"
+    ],
+    "定2026-004": [
+      "2026-03-24",
+      "2026-09-23"
+    ],
+    "定2026-005": [
+      "2026-03-25",
+      "2026-09-03"
+    ],
+    "定2026-006": [
+      "2026-03-24",
+      "2026-10-12"
+    ],
+    "定2026-007": [
+      "2026-03-24",
+      "2026-09-21"
+    ],
+    "定2026-008": [
+      "2026-02-02",
+      "2026-08-18"
+    ],
+    "定2026-009": [
+      "2026-02-02",
+      "2026-08-18"
+    ],
+    "定2026-010": [
+      "2026-02-02",
+      "2026-08-18"
+    ],
+    "定2026-011": [
+      "2026-03-11",
+      "2026-09-01"
+    ],
+    "定2026-012": [
+      "2026-03-17",
+      "2026-09-06"
+    ],
+    "定2026-013": [
+      "2026-03-26",
+      "2026-09-29"
+    ],
+    "定2026-014": [
+      "2026-03-25",
+      "2026-09-19"
+    ],
+    "定2026-015": [
+      "2026-03-25",
+      "2026-09-10"
+    ],
+    "定2026-016": [
+      "2026-03-15",
+      "2026-09-07"
+    ],
+    "定2026-017": [
+      "2026-03-08",
+      "2026-08-24"
+    ],
+    "定2026-018": [
+      "2026-03-08",
+      "2026-08-24"
+    ],
+    "定2026-019": [
+      "2026-03-09",
+      "2026-09-15"
+    ],
+    "定2026-020": [
+      "2026-03-14",
+      "2026-09-08"
+    ],
+    "定2026-021": [
+      "2026-03-23",
+      "2026-08-21"
+    ],
+    "定2026-022": [
+      "2026-03-23",
+      "2026-08-21"
+    ],
+    "定2026-023": [
+      "2026-03-23",
+      "2026-08-21"
+    ],
+    "定2026-024": [
+      "2026-03-02",
+      "2026-09-10"
+    ],
+    "定2026-025": [
+      "2026-03-02",
+      "2026-09-10"
+    ],
+    "定2026-026": [
+      "2026-03-02",
+      "2026-09-10"
+    ],
+    "定2026-027": [
+      "2026-03-01",
+      "2026-08-27"
+    ]
+  },
+  "cross_validation": {
+    "gray": {
+      "best_epochs_by_fold": [
+        41,
+        45,
+        31,
+        21,
+        71
+      ],
+      "final_epochs": 41,
+      "final_alphas": [
+        1.0,
+        0.800000011920929
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 41,
+          "best_validation_loss": 0.03222654387354851,
+          "finetuned_alpha": [
+            0.949999988079071,
+            0.8999999761581421
+          ]
+        },
+        {
+          "fold": 2,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 45,
+          "best_validation_loss": 0.06230521947145462,
+          "finetuned_alpha": [
+            1.0,
+            0.75
+          ]
+        },
+        {
+          "fold": 3,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 31,
+          "best_validation_loss": 0.08753259479999542,
+          "finetuned_alpha": [
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "fold": 4,
+          "train_sites": 18,
+          "validation_sites": 3,
+          "test_sites": 6,
+          "best_epoch": 21,
+          "best_validation_loss": 0.07595767080783844,
+          "finetuned_alpha": [
+            0.05000000074505806,
+            0.800000011920929
+          ]
+        },
+        {
+          "fold": 5,
+          "train_sites": 18,
+          "validation_sites": 3,
+          "test_sites": 6,
+          "best_epoch": 71,
+          "best_validation_loss": 0.0677296370267868,
+          "finetuned_alpha": [
+            1.0,
+            0.30000001192092896
+          ]
+        }
+      ]
+    },
+    "blight": {
+      "best_epochs_by_fold": [
+        26,
+        7,
+        120,
+        100,
+        50
+      ],
+      "final_epochs": 50,
+      "final_alphas": [
+        1.0,
+        1.0
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 26,
+          "best_validation_loss": 8.159699440002441,
+          "finetuned_alpha": [
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "fold": 2,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 7,
+          "best_validation_loss": 0.293131560087204,
+          "finetuned_alpha": [
+            1.0,
+            0.30000001192092896
+          ]
+        },
+        {
+          "fold": 3,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 120,
+          "best_validation_loss": 10.407896995544434,
+          "finetuned_alpha": [
+            0.75,
+            1.0
+          ]
+        },
+        {
+          "fold": 4,
+          "train_sites": 18,
+          "validation_sites": 3,
+          "test_sites": 6,
+          "best_epoch": 100,
+          "best_validation_loss": 1.2917755842208862,
+          "finetuned_alpha": [
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "fold": 5,
+          "train_sites": 18,
+          "validation_sites": 3,
+          "test_sites": 6,
+          "best_epoch": 50,
+          "best_validation_loss": 2.1328353881835938,
+          "finetuned_alpha": [
+            0.44999998807907104,
+            1.0
+          ]
+        }
+      ]
+    },
+    "white": {
+      "best_epochs_by_fold": [
+        17,
+        17,
+        18,
+        92,
+        47
+      ],
+      "final_epochs": 18,
+      "final_alphas": [
+        1.0,
+        1.0
+      ],
+      "folds": [
+        {
+          "fold": 1,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 17,
+          "best_validation_loss": 0.09073047339916229,
+          "finetuned_alpha": [
+            1.0,
+            0.6499999761581421
+          ]
+        },
+        {
+          "fold": 2,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 17,
+          "best_validation_loss": 0.05526014417409897,
+          "finetuned_alpha": [
+            0.4000000059604645,
+            0.30000001192092896
+          ]
+        },
+        {
+          "fold": 3,
+          "train_sites": 19,
+          "validation_sites": 3,
+          "test_sites": 5,
+          "best_epoch": 18,
+          "best_validation_loss": 0.11715980619192123,
+          "finetuned_alpha": [
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "fold": 4,
+          "train_sites": 18,
+          "validation_sites": 3,
+          "test_sites": 6,
+          "best_epoch": 92,
+          "best_validation_loss": 0.2647484242916107,
+          "finetuned_alpha": [
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "fold": 5,
+          "train_sites": 18,
+          "validation_sites": 3,
+          "test_sites": 6,
+          "best_epoch": 47,
+          "best_validation_loss": 0.4427804946899414,
+          "finetuned_alpha": [
+            1.0,
+            1.0
+          ]
+        }
+      ]
+    }
+  },
+  "fine_tuned_model_paths": {
+    "gray": "E:\\CDUT\\CLZY\\workplace\\Predict_virus\\LSTM续训_2026\\finetuned_full_bundle_gray_2026.pt",
+    "blight": "E:\\CDUT\\CLZY\\workplace\\Predict_virus\\LSTM续训_2026\\finetuned_full_bundle_blight_2026.pt",
+    "white": "E:\\CDUT\\CLZY\\workplace\\Predict_virus\\LSTM续训_2026\\finetuned_full_bundle_white_2026.pt"
+  }
+}
