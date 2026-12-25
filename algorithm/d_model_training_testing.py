@@ -41,12 +41,12 @@ class DiseaseLSTMFusion(nn.Module):
         self.fusion = nn.Sequential(nn.Linear(44, 24), nn.ReLU())
         self.head = nn.Linear(24, 2)
 
-    def forward(self, seq_input: torch.Tensor, tab_input: torch.Tensor) -> torch.Tensor:
+    def extract_penultimate(self, seq_input, tab_input):
         seq_output, _ = self.lstm(seq_input)
-        seq_hidden = seq_output[:, -1, :]
-        tab_hidden = self.tab_net(tab_input)
-        fusion_hidden = self.fusion(torch.cat([seq_hidden, tab_hidden], dim=1))
-        return self.head(fusion_hidden)
+        return self.fusion(torch.cat([seq_output[:, -1, :], self.tab_net(tab_input)], dim=1))
+
+    def forward(self, seq_input, tab_input):
+        return self.head(self.extract_penultimate(seq_input, tab_input))
 
 
 def masked_smooth_l1(prediction: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -187,9 +187,12 @@ def save_bundle(bundle: dict[str, Any], save_path: str | Path) -> None:
         "best_val_loss": float(bundle["best_val_loss"]),
         "output_alphas": np.asarray(bundle["output_alphas"], dtype=np.float32),
         "monotonic_flags": list(bundle["monotonic_flags"]),
-        "seq_features": list(cfg.SEQ_FEATURES),
-        "base_model_features": list(cfg.BASE_MODEL_FEATURES),
-        "lookback_days": int(cfg.LOOKBACK_DAYS),
+        "seq_features": list(bundle.get("seq_features", cfg.SEQ_FEATURES)),
+        "base_model_features": list(bundle.get("base_model_features", cfg.BASE_MODEL_FEATURES)),
+        "lookback_days": int(bundle.get("lookback_days", cfg.LOOKBACK_DAYS)),
+        "xgb_models": bundle.get("xgb_models"),
+        "change_unit": bundle.get("change_unit", "survey_interval"),
+        "change_scale": bundle.get("change_scale", 1.0),
     }
     save_path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(payload, save_path)
@@ -229,6 +232,8 @@ def load_bundle(save_path: str | Path) -> dict[str, Any]:
         "best_val_loss": payload["best_val_loss"],
         "output_alphas": np.asarray(payload["output_alphas"], dtype=np.float32),
         "monotonic_flags": payload["monotonic_flags"],
+        "change_unit": payload.get("change_unit", "survey_interval"),
+        "change_scale": payload.get("change_scale", 1.0),
         "xgb_models": payload.get("xgb_models"),
 
         "seq_features": payload.get("seq_features", list(cfg.SEQ_FEATURES)),
@@ -238,23 +243,50 @@ def load_bundle(save_path: str | Path) -> dict[str, Any]:
 
 
 def predict_row(bundle: dict[str, Any], row: dict[str, Any], previous_targets: np.ndarray) -> np.ndarray:
+    if row.get("temp_avg_c") is not None and float(row["temp_avg_c"]) < 10:
+        return np.zeros_like(previous_targets, dtype=np.float32)
+    if bundle.get("prediction_type") == "daily_change":
+        if np.shape(previous_targets) != (1,):
+            raise ValueError("XGBoost 只接受上次病情指数")
+        features = dict(row["xgb_weather"], previous_stage=row.get("previous_stage"),
+                        previous_index=previous_targets[0] * 100)
+        columns = bundle["feature_columns"]["index"]
+        x = np.asarray([[features[k] for k in columns]], dtype=np.float32)
+        daily_change = bundle["models"]["index"].predict(x)
+        # 与 xgboost/train.py 一致，仅在目标日计算一次并最终截断。
+        gap = int(row.get("gap_days", 1))
+        if gap < 1:
+            raise ValueError("gap_days 必须为正整数")
+        return np.clip(previous_targets + gap * daily_change.astype(float) / 100, 0, 1)
     if isinstance(bundle, dict) and "models" in bundle and "imputers" in bundle and "scalers" in bundle:
         return _predict_row_xgboost_bundle(bundle, row, previous_targets)
 
     base_model_features = bundle.get("base_model_features", list(cfg.BASE_MODEL_FEATURES))
 
     tab_values = [fe.fill_none(row[name]) for name in base_model_features] + previous_targets.tolist()
-    seq = row["weather_seq_21"].astype(np.float32)
+    days = bundle.get("lookback_days", cfg.LOOKBACK_DAYS)
+    seq = row[f"weather_seq_{days}"].astype(np.float32)
+    if seq.shape[1] == len(cfg.SEQ_FEATURES):
+        seq = seq[:, [cfg.SEQ_FEATURES.index(k) for k in bundle.get("seq_features", cfg.SEQ_FEATURES)]]
     tab = np.asarray(tab_values, dtype=np.float32)
     seq_scaled, tab_scaled = fe.apply_scalers(seq[None, ...], tab[None, ...], bundle["scalers"])
     with torch.no_grad():
-        prediction = bundle["model"](
-            torch.tensor(seq_scaled, dtype=torch.float32, device=cfg.DEVICE),
-            torch.tensor(tab_scaled, dtype=torch.float32, device=cfg.DEVICE),
-        )
+        inputs = (torch.as_tensor(seq_scaled, device=cfg.DEVICE, dtype=torch.float32),
+                  torch.as_tensor(tab_scaled, device=cfg.DEVICE, dtype=torch.float32))
+        if bundle.get("xgb_models"):
+            hidden = bundle["model"].extract_penultimate(*inputs)
+            prediction = bundle["model"].head(hidden)
+        else:
+            prediction = bundle["model"](*inputs)
     delta_values = fe.unscale_targets(prediction.cpu().numpy(), bundle["scalers"])[0]
 
     values = previous_targets + bundle["output_alphas"] * delta_values
+    if bundle.get("xgb_models"):
+        features = np.concatenate([hidden.cpu().numpy(), tab_scaled], axis=1).astype(np.float32)
+        values += np.array([m.predict(features)[0] if m is not None else 0
+                            for m in bundle["xgb_models"]], dtype=np.float32)
+    if bundle.get("change_unit") == "day":
+        values = previous_targets + bundle.get("change_scale", 1.0) * (values - previous_targets)
     for output_index, is_monotonic in enumerate(bundle["monotonic_flags"]):
         if is_monotonic:
             values[output_index] = max(values[output_index], previous_targets[output_index])

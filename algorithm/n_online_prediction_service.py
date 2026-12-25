@@ -82,7 +82,8 @@ def build_last_observed_for_prediction_start(
     site_id: int,
     batch_id: int,
     yesterday_date: date,
-) -> tuple[dict[str, dict[str, float] | None], str, float]:
+    model_type: str = cfg.ONLINE_MODEL_TYPE,
+) -> tuple[dict[str, dict[str, float | str] | None], str, float]:
     """
     决定 online prediction 的起点 previous_targets 来源，并确定 stage_code。
 
@@ -104,6 +105,18 @@ def build_last_observed_for_prediction_start(
         survey_date=yesterday_str,
     )
 
+    if cfg.is_index_only(model_type):
+        # 各病害可能在不同日期有最后一次有效实测，不能沿用昨天的预测值。
+        anchors = {}
+        for key in cfg.DISEASE_CONFIGS:
+            target = f"{key}_index"
+            obs = storage.get_latest_observation_on_or_before_date(
+                site_id, batch_id, yesterday_str, required_field=target)
+            anchors[key] = ({target: obs[target], "survey_date": obs["survey_date"]}
+                            if obs else None)
+        source = "observation" if any(anchors.values()) else "zero_init"
+        return anchors, source, stage_code
+
     observation_row = storage.get_latest_observation_on_or_before_date(
         site_id=site_id,
         batch_id=batch_id,
@@ -121,7 +134,7 @@ def build_last_observed_for_prediction_start(
         site_id=site_id,
         batch_id=batch_id,
         predict_date=yesterday_str,
-        model_type=cfg.ONLINE_MODEL_TYPE,
+        model_type=model_type,
     )
 
     if prediction_row:
@@ -135,7 +148,7 @@ def build_last_observed_for_prediction_start(
     recent_prediction = get_most_recent_prediction(
         site_id=site_id,
         batch_id=batch_id,
-        model_type=cfg.ONLINE_MODEL_TYPE,
+        model_type=model_type,
         max_date_str=yesterday_str,
     )
 
@@ -171,7 +184,7 @@ def load_weather_context_for_online_prediction(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], str, str]:
     """
     为 today ~ today+forecast_days-1 的在线预测准备天气上下文：
-    - history_daily_rows: 截止 yesterday 的最近21天历史天气
+    - history_daily_rows: 截止 yesterday 的最近28天历史天气
     - forecast_daily_rows: today ~ today+6 的未来预报
     - predict_dates: 待预测日期列表
     - history_end_date_str
@@ -241,6 +254,7 @@ def run_online_prediction_for_today(
         site_id=site_id,
         batch_id=batch_id,
         yesterday_date=yesterday_date,
+        model_type=model_type or cfg.ONLINE_MODEL_TYPE,
     )
 
     model_type_text = str(model_type or "").strip().lower()

@@ -139,8 +139,8 @@ def _rolling_forecast_next_n_days(
     disease_key: str,
     future_rows: list[dict],
     last_observed_values: dict | None = None,
-    init_alpha: float = 0.8,
-    init_cap: float = 0.7,
+    init_alpha: float = 1.0,
+    init_cap: float = 1.0,
     model_type: str = "LSTM+XGBoost",
 ):
     """
@@ -160,12 +160,10 @@ def _rolling_forecast_next_n_days(
 
     prediction_results = []
     for row in future_rows:
-        pred_targets = predict_row(
-            bundle=bundle,
-            row=row,
-            previous_targets=previous_targets,
+        pred_targets = opp.resolve_predictions(
+            row, disease_key, previous_targets,
+            lambda prev: predict_row(bundle, row, prev),
         )
-        pred_targets = np.asarray(pred_targets, dtype=np.float32)
 
         prediction_results.append(
             _build_prediction_result_row(
@@ -185,8 +183,8 @@ def _rolling_forecast_next_n_days(
 def _get_initial_previous_targets(
     disease_key: str,
     last_observed_values: dict | None,
-    init_alpha: float = 0.8,
-    init_cap: float = 0.7,
+    init_alpha: float = 1.0,
+    init_cap: float = 1.0,
 ) -> np.ndarray:
     """
     首日 previous_targets 初始化（0~1口径）
@@ -202,8 +200,8 @@ def _get_initial_previous_targets(
     disease_cfg = cfg.DISEASE_CONFIGS[disease_key]
     target_1, target_2 = disease_cfg["targets"]
 
-    value_1 = float(last_observed_values.get(target_1, 0.0)) / 100.0
-    value_2 = float(last_observed_values.get(target_2, 0.0)) / 100.0
+    value_1 = float(last_observed_values.get(target_1) or 0.0) / 100.0
+    value_2 = float(last_observed_values.get(target_2) or 0.0) / 100.0
 
     value_1 = min(max(value_1, 0.0), init_cap) * init_alpha
     value_2 = min(max(value_2, 0.0), init_cap) * init_alpha
@@ -220,8 +218,8 @@ def run_all_diseases_prediction_and_save(
     predict_dates: list[str],
     history_end_date_str: str,
     last_observed_by_disease: dict | None = None,
-    init_alpha: float = 0.8,
-    init_cap: float = 0.7,
+    init_alpha: float = 1.0,
+    init_cap: float = 1.0,
     force_fusion: bool = False,
 ):
     """
@@ -258,6 +256,7 @@ def run_all_diseases_prediction_and_save(
         ),
     )
 
+    opp.attach_observations(future_rows, site_id, batch_id)
     for idx, disease_key in enumerate(disease_order):
         bundle = load_full_bundle_for_disease(
             disease_key,
@@ -327,8 +326,8 @@ def _build_prediction_result_row(
     disease_cfg = cfg.DISEASE_CONFIGS[disease_key]
     target_1, target_2 = disease_cfg["targets"]
 
-    pred_value_1 = float(pred_targets[0] * 100.0)
-    pred_value_2 = float(pred_targets[1] * 100.0)
+    pred_value_1 = opp.output_percent(row, target_1, pred_targets[0])
+    pred_value_2 = opp.output_percent(row, target_2, pred_targets[1])
     prev_value_1 = float(prev_targets[0] * 100.0)
     prev_value_2 = float(prev_targets[1] * 100.0)
 
@@ -344,8 +343,8 @@ def _build_prediction_result_row(
         "prev_target_2_value": round(prev_value_2, 4),
         "pred_target_1_name": target_1,
         "pred_target_2_name": target_2,
-        "pred_target_1_value": round(pred_value_1, 4),
-        "pred_target_2_value": round(pred_value_2, 4),
+        "pred_target_1_value": pred_value_1,
+        "pred_target_2_value": pred_value_2,
         "pred_target_1_risk": cfg.classify_risk(pred_value_1),
         "pred_target_2_risk": cfg.classify_risk(pred_value_2),
         "pred_overall_risk": cfg.combine_risk(pred_value_1, pred_value_2),

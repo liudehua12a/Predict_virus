@@ -282,7 +282,6 @@ def build_online_panel_rows(
                 "record_id": idx,
                 "replicate_id_same_day": 1,
                 "stage_code": float(stage_code),
-                "stage_code": 0.0,
                 "gray_incidence": None,
                 "gray_index": None,
                 "blight_incidence": None,
@@ -306,6 +305,7 @@ def inject_weather_seq_21_into_rows(
 
     for row in panel_rows:
         current_idx = fe.nearest_weather_index(weather_site, row["date"])
+        row["weather_seq_28"] = fe.padded_sequence(feature_matrix, current_idx, 28)
         row["weather_seq_21"] = fe.padded_sequence(
             matrix=feature_matrix,
             end_index=current_idx,
@@ -391,3 +391,44 @@ def _compute_window_mean(values: np.ndarray, window: int) -> np.ndarray:
         start = max(0, idx - window + 1)
         out[idx] = float(values[start : idx + 1].mean())
     return out
+def attach_observations(rows, site_id, batch_id):
+    import k_weather_data_storage as storage
+    if not rows:
+        return
+    dates = [str(row["date"])[:10] for row in rows]
+    observations = storage.get_observation_rows_between_dates(
+        site_id, batch_id, min(dates), max(dates))
+    by_date = {}
+    for obs in observations:
+        values = by_date.setdefault(str(obs["survey_date"])[:10], {})
+        values.update({k: v for k, v in obs.items() if v is not None})
+    for row, day in zip(rows, dates):
+        for spec in cfg.DISEASE_CONFIGS.values():
+            for key in spec["targets"]:
+                if key in by_date.get(day, {}):
+                    row[key] = by_date[day][key]
+
+
+def resolve_predictions(row, disease_key, previous, predict, *, targets=None):
+    """实测逐项优先，低温时只将缺少实测的指标置零。"""
+    keys = targets or cfg.DISEASE_CONFIGS[disease_key]["targets"]
+    actual = [row.get(k) for k in keys]
+    known = [v is not None and np.isfinite(float(v)) for v in actual]
+    temp = row.get("temp_avg_c")
+    if temp is None and "weather_seq_21" in row:
+        temp = row["weather_seq_21"][-1, cfg.SEQ_FEATURES.index("temp_avg_c")]
+    if all(known) or (temp is not None and float(temp) < 10):
+        values = np.zeros(len(keys))
+    else:
+        values = np.array(predict(previous), dtype=float, copy=True)
+    for i, valid in enumerate(known):
+        if valid:
+            values[i] = float(actual[i]) / 100
+    return values
+
+
+def output_percent(row, key, prediction):
+    actual = row.get(key)
+    if actual is not None and np.isfinite(float(actual)):
+        return float(actual)
+    return round(float(prediction) * 100, 4)

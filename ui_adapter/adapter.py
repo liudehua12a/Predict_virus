@@ -198,24 +198,18 @@ def list_site_batch_pairs():
 
 
 def risk_label_from_value(value):
-    """
-    根据数值生成风险标签
-    
-    参数:
-        value: 数值
-    
-    返回:
-        str: 风险标签 ('低风险', '中风险', '高风险')
-    """
-    try:
-        v = float(value)
-    except Exception:
-        v = 0.0
-    if v < 10:
-        return '低风险'
-    if v < 20:
-        return '中风险'
-    return '高风险'
+    from a_config import classify_risk
+    return classify_risk(value)
+
+
+def draw_disease_levels(ax):
+    from a_config import DI_THRESHOLDS
+    bounds = (0, *DI_THRESHOLDS, 100)
+    colors = ("#ffffff", "#bce8ca", "#daed90", "#ffe078", "#f9a864", "#ef7777")
+    for low, high, color in zip(bounds, bounds[1:], colors):
+        ax.axhspan(low, high, facecolor=color, alpha=0.42, zorder=0)
+    ax.set_yticks([0, 10, 20, 40, 60, 80, 100])
+    ax.set_ylabel("病情指数 (%)")
 
 
 def build_ui_result_from_dataframe(df, site_id, batch_id, model_type):
@@ -241,6 +235,8 @@ def build_ui_result_from_dataframe(df, site_id, batch_id, model_type):
             'results_by_disease': {'gray': [], 'blight': [], 'white': []},
         }
 
+    from a_config import is_index_only
+    index_only = is_index_only(model_type)
     work = df.copy()
     work['date'] = pd.to_datetime(work['date'], errors='coerce').dt.strftime('%Y-%m-%d')
     work = work.sort_values('date')
@@ -254,6 +250,9 @@ def build_ui_result_from_dataframe(df, site_id, batch_id, model_type):
     results_by_disease = {}
     for disease_key, conf in mapping.items():
         col = conf['prob_col']
+        if index_only:
+            col = next((k for k in (f"{disease_key}_index", f"{conf['cn']}_病情指数(%)", col)
+                        if k in work), col)
         disease_rows = []
         prev_value = 0.0
         for _, row in work.iterrows():
@@ -275,6 +274,8 @@ def build_ui_result_from_dataframe(df, site_id, batch_id, model_type):
                 'pred_target_2_risk': risk_label_from_value(cur_value),
                 'pred_overall_risk': risk_label_from_value(cur_value),
             })
+            if index_only:
+                disease_rows[-1] = {k: v for k, v in disease_rows[-1].items() if "target_1" not in k}
             prev_value = cur_value
         results_by_disease[disease_key] = disease_rows
 
@@ -362,17 +363,7 @@ def visualize_prediction(figure, canvas, prediction_result, site_id):
     ax1.set_ylabel('发病程度', fontsize=12, color='#666666')
     ax2.set_ylabel('平均温度 (°C)', color='#1890FF', fontsize=12)
 
-    # --- 1. 绘制背景色带 (生态清新风格) ---
-    # 浅蓝色 (安全/天空)
-    ax1.axhspan(0, 30, facecolor='#312E81', alpha=0.3, zorder=0)
-    # 浅黄色 (中度/麦穗)
-    ax1.axhspan(30, 70, facecolor='#FDE047', alpha=0.5, zorder=0)
-    # 浅粉红色 (高风险/警示)
-    ax1.axhspan(70, 100, facecolor='#FCA5A5', alpha=1, zorder=0)
-
-    # 风险区边界虚线改为浅灰
-    #ax1.axhline(y=30, color='#D1D5DB', linestyle='--', linewidth=1, zorder=1)
-    #ax1.axhline(y=70, color='#D1D5DB', linestyle='--', linewidth=1, zorder=1)
+    draw_disease_levels(ax1)
 
     max_val = 0
     global_dates = []
@@ -525,7 +516,7 @@ def visualize_prediction(figure, canvas, prediction_result, site_id):
 
                 for item in tooltip_data:
                     val = item['values'][x_idx]
-                    tooltip_text += f"{item['name']}: {val:.4f}\n"
+                    tooltip_text += f"{item['name']}: {val:.4f}% ({risk_label_from_value(val)})\n"
 
                 annot.xy = (x_idx, event.ydata)
                 annot.set_text(tooltip_text.strip())
@@ -592,9 +583,7 @@ def visualize_prediction_with_history(figure, canvas, prediction_result, site_id
     ax1.set_ylabel('发病程度', fontsize=12, color='#666666')
     ax2.set_ylabel('平均温度 (°C)', color='#1890FF', fontsize=12)
 
-    ax1.axhspan(0, 30, facecolor='#312E81', alpha=0.3, zorder=0)
-    ax1.axhspan(30, 70, facecolor='#FDE047', alpha=0.5, zorder=0)
-    ax1.axhspan(70, 100, facecolor='#FCA5A5', alpha=1, zorder=0)
+    draw_disease_levels(ax1)
 
     max_val = 0
     tooltip_data = {}
@@ -757,7 +746,7 @@ def visualize_prediction_with_history(figure, canvas, prediction_result, site_id
                     value = item['values'][x_idx]
                     if value is None:
                         continue
-                    tooltip_lines.append(f"{item['name']}: {float(value):.4f}")
+                    tooltip_lines.append(f"{item['name']}: {float(value):.4f}% ({risk_label_from_value(value)})")
 
                 annot.xy = (x_idx, event.ydata)
                 annot.set_text("\n".join(tooltip_lines))

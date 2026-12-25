@@ -42,8 +42,8 @@ def get_initial_previous_targets(
     target_1 = disease_cfg["targets"][0]
     target_2 = disease_cfg["targets"][1]
 
-    value_1 = float(last_observed_values.get(target_1, 0.0)) / 100.0
-    value_2 = float(last_observed_values.get(target_2, 0.0)) / 100.0
+    value_1 = float(last_observed_values.get(target_1) or 0.0) / 100.0
+    value_2 = float(last_observed_values.get(target_2) or 0.0) / 100.0
 
     return np.asarray([value_1, value_2], dtype=np.float32)
 
@@ -62,8 +62,8 @@ def build_prediction_result_row(
     target_1 = disease_cfg["targets"][0]
     target_2 = disease_cfg["targets"][1]
 
-    pred_value_1 = float(pred_targets[0] * 100.0)
-    pred_value_2 = float(pred_targets[1] * 100.0)
+    pred_value_1 = opp.output_percent(row, target_1, pred_targets[0])
+    pred_value_2 = opp.output_percent(row, target_2, pred_targets[1])
 
     prev_value_1 = float(prev_targets[0] * 100.0)
     prev_value_2 = float(prev_targets[1] * 100.0)
@@ -84,8 +84,8 @@ def build_prediction_result_row(
 
         "pred_target_1_name": target_1,
         "pred_target_2_name": target_2,
-        "pred_target_1_value": round(pred_value_1, 4),
-        "pred_target_2_value": round(pred_value_2, 4),
+        "pred_target_1_value": pred_value_1,
+        "pred_target_2_value": pred_value_2,
 
         "pred_target_1_risk": cfg.classify_risk(pred_value_1),
         "pred_target_2_risk": cfg.classify_risk(pred_value_2),
@@ -115,10 +115,9 @@ def rolling_forecast_next_n_days(
     prediction_results: list[dict[str, Any]] = []
 
     for row in future_rows:
-        pred_targets = mt.predict_row(
-            bundle=bundle,
-            row=row,
-            previous_targets=previous_targets,
+        pred_targets = opp.resolve_predictions(
+            row, disease_key, previous_targets,
+            lambda prev: mt.predict_row(bundle, row, prev),
         )
 
         result_row = build_prediction_result_row(
@@ -143,6 +142,7 @@ def prepare_and_rolling_forecast(
     predict_dates: list[str],
     stage_code: float,
     last_observed_values: dict[str, float] | None = None,
+    batch_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """
     一站式函数：
@@ -157,6 +157,8 @@ def prepare_and_rolling_forecast(
         stage_code=stage_code,
     )
 
+    if batch_id is not None:
+        opp.attach_observations(future_rows, site_id, batch_id)
     return rolling_forecast_next_n_days(
         bundle=bundle,
         disease_key=disease_key,
@@ -226,6 +228,7 @@ def run_single_disease_prediction_and_save(
     bundle = load_full_bundle_for_disease(disease_key)
 
     prediction_results = prepare_and_rolling_forecast(
+        batch_id=batch_id,
         bundle=bundle,
         disease_key=disease_key,
         history_daily_rows=history_daily_rows,

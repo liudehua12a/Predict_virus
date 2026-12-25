@@ -67,46 +67,23 @@ TARGET_LABELS = {
 }
 
 # [01.5.1] ===== 风险分级规则 =====
-RISK_LABELS = {
-    0: "低风险",
-    1: "中风险",
-    2: "高风险",
-}
+DI_THRESHOLDS = (1, 10, 20, 40, 60)
+RISK_LABELS = {level: f"{level}级" for level in range(6)}
 
-def classify_risk(value: float | None) -> str | None:
-    """将0-100连续值划分为低/中/高风险。"""
-    if value is None:
-        return None
-    value = float(value)
-    if value <= 30:
-        return "低风险"
-    elif value <= 70:
-        return "中风险"
-    else:
-        return "高风险"
 
-def risk_to_level(value: float | None) -> int | None:
-    """将连续值映射为风险等级编号：低=0，中=1，高=2。"""
-    if value is None:
+def risk_to_level(value):
+    if value is None or not np.isfinite(float(value)):
         return None
-    value = float(value)
-    if value <= 30:
-        return 0
-    elif value <= 70:
-        return 1
-    else:
-        return 2
+    return sum(float(value) >= threshold for threshold in DI_THRESHOLDS)
 
-def combine_risk(incidence_value: float | None, index_value: float | None) -> str | None:
-    """
-    综合风险：取发病株率风险和病情指数风险中更高的一级。
-    """
-    inc_level = risk_to_level(incidence_value)
-    idx_level = risk_to_level(index_value)
-    valid_levels = [x for x in [inc_level, idx_level] if x is not None]
-    if not valid_levels:
-        return None
-    return RISK_LABELS[max(valid_levels)]
+
+def classify_risk(value):
+    return RISK_LABELS.get(risk_to_level(value))
+
+
+def combine_risk(incidence_value, index_value):
+    return classify_risk(index_value)
+
 
 TARGET_PLOT_LABELS = {
     "gray_incidence": "灰斑病发病株率",
@@ -373,3 +350,8 @@ def ensure_dirs() -> None:
     OUT_DIR.mkdir(exist_ok=True)
     FIG_DIR.mkdir(exist_ok=True)
     MODEL_DIR.mkdir(exist_ok=True)
+
+
+def is_index_only(model_type: str) -> bool:
+    name = str(model_type).lower().replace(" ", "").replace("_", "")
+    return "xgboost" in name and not any(k in name for k in ("lstm", "fusion", "融合"))

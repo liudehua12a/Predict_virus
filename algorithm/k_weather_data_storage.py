@@ -666,10 +666,11 @@ def validate_single_disease_prediction_row(row: dict[str, Any]) -> None:
         "site_id",
         "disease_key",
         "model_type",
-        "pred_target_1_value",
         "pred_target_2_value",
         "pred_overall_risk",
     ]
+    if not cfg.is_index_only(row.get("model_type")):
+        required_fields.append("pred_target_1_value")
     for field_name in required_fields:
         if field_name not in row:
             raise ValueError(f"预测结果缺少字段: {field_name}")
@@ -683,28 +684,16 @@ def build_prediction_update_fields(
     """
     disease_key = str(disease_key).strip()
 
-    if disease_key == "gray":
-        return {
-            "gray_incidence": float(row["pred_target_1_value"]),
-            "gray_index": float(row["pred_target_2_value"]),
-            "gray_risk_level": row["pred_overall_risk"],
-        }
+    if disease_key not in cfg.DISEASE_CONFIGS:
+        raise ValueError(f"未知 disease_key: {disease_key}")
+    fields = {
+        f"{disease_key}_index": float(row["pred_target_2_value"]),
+        f"{disease_key}_risk_level": row["pred_overall_risk"],
+    }
+    if not cfg.is_index_only(row["model_type"]):
+        fields[f"{disease_key}_incidence"] = float(row["pred_target_1_value"])
+    return fields
 
-    if disease_key == "blight":
-        return {
-            "blight_incidence": float(row["pred_target_1_value"]),
-            "blight_index": float(row["pred_target_2_value"]),
-            "blight_risk_level": row["pred_overall_risk"],
-        }
-
-    if disease_key == "white":
-        return {
-            "white_incidence": float(row["pred_target_1_value"]),
-            "white_index": float(row["pred_target_2_value"]),
-            "white_risk_level": row["pred_overall_risk"],
-        }
-
-    raise ValueError(f"未知 disease_key: {disease_key}")
 
 def disable_current_prediction_rows(
     site_id: int,
@@ -994,7 +983,7 @@ def validate_prediction_run_completeness(
     """
     sql = """
     SELECT
-        prediction_id,
+        prediction_id, model_type,
         predict_date,
         gray_incidence,
         gray_index,
@@ -1023,6 +1012,8 @@ def validate_prediction_run_completeness(
             "blight_incidence", "blight_index", "blight_risk_level",
             "white_incidence", "white_index", "white_risk_level",
         ]
+        if cfg.is_index_only(row_dict["model_type"]):
+            required_fields = [f for f in required_fields if not f.endswith("_incidence")]
         missing_fields = [field for field in required_fields if row_dict.get(field) is None]
         if missing_fields:
             raise RuntimeError(
@@ -1387,17 +1378,23 @@ def get_latest_observation_on_or_before_date(
     site_id: int,
     batch_id: int,
     survey_date: str,
+    *, required_field: str | None = None,
 ) -> dict[str, Any] | None:
     """
     查询某个批次在指定日期及以前最近的一条真实调查记录。
     用于“从该真实日期+1开始重算”时，确定新的预测起点。
     """
-    sql = """
+    valid_fields = {f"{key}_index" for key in cfg.DISEASE_CONFIGS}
+    if required_field is not None and required_field not in valid_fields:
+        raise ValueError("未知病情指数字段")
+    condition = f"AND {required_field} IS NOT NULL" if required_field else ""
+    sql = f"""
     SELECT *
     FROM disease_observation
     WHERE site_id = ?
       AND batch_id = ?
       AND survey_date <= ?
+      {condition}
     ORDER BY survey_date DESC, observation_id DESC
     LIMIT 1
     ;
@@ -1594,6 +1591,8 @@ def observation_conflicts_with_current_prediction(
     ]
 
     for obs_field, pred_field in check_pairs:
+        if cfg.is_index_only(prediction_row.get("model_type")) and pred_field.endswith("_incidence"):
+            continue
         obs_value = observation_row.get(obs_field)
         pred_value = prediction_row.get(pred_field)
 
