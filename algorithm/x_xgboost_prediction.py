@@ -59,22 +59,19 @@ def _build_prediction_result_row(disease_key, row, prev_targets, pred_targets, m
 
 
 
-def _sowing_date(site_id, batch_id):
-    from contextlib import closing
-    import sqlite3
-    with closing(storage.get_connection()) as conn:
-        try:
-            row = conn.execute("SELECT sowing_date FROM survey_batch WHERE site_id=? AND batch_id=?",
-                               (site_id, batch_id)).fetchone()
-        except sqlite3.OperationalError as exc:
-            if "no such table: survey_batch" in str(exc):
-                return None
-            raise
-    return row[0] if row and row[0] else None
+def _model_weather(frame, site_id):
+    from maize.features import BASE, model_weather
+
+    weather = frame.reindex(columns=cfg.SEQ_FEATURES).astype(float)
+    weather.columns = BASE
+    for key in ("pressure", "pressure_min", "pressure_max"):
+        weather[key] *= 10  # kPa -> hPa
+    return model_weather(weather.assign(date=frame.date, site_id=site_id)).set_index("date")
 
 
-def _interval_rows(site_id, batch_id, supplied_history, forecast, dates, cutoff, anchors):
-    """Use real daily records; avoid 28-day truncation and copied padding."""
+def _interval_rows(site_id, batch_id, supplied_history, forecast, dates, cutoff, anchors,
+                   *, full_weather=False):
+    """Use the full weather history for streaks and the LSTM sequence for GDD."""
     import sys
     from pathlib import Path
     import pandas as pd
@@ -86,18 +83,22 @@ def _interval_rows(site_id, batch_id, supplied_history, forecast, dates, cutoff,
     end = pd.Timestamp(cutoff)
     earliest = min([end] + [pd.Timestamp(a["survey_date"]) for a in anchors.values()
                             if a and a.get("survey_date")])
-    sow = pd.to_datetime(_sowing_date(site_id, batch_id))
     start = earliest - pd.Timedelta(days=13)
-    if pd.notna(sow):
-        start = min(start, sow)
-    history = [r for r in supplied_history if r.get("data_source") != "mock_seed"]
-    if pd.notna(sow) or any(a and a.get("survey_date") for a in anchors.values()):
-        history = storage.get_weather_daily_rows_by_date_range(
-            site_id, start.date().isoformat(), cutoff) + history
-    weather = pd.DataFrame(history + forecast).rename(columns={
-        "temp_avg_c": "temperature", "precip_sum": "precipitation"})
+    sequence = opp.build_continuous_daily_weather_rows(supplied_history, forecast)
+    temps = [r["temp_avg_c"] for r in sequence]
+    gdd = {opp.parse_date(r["date"]): interval.cumulative_gdd(temps[:j+1])
+           for j,r in enumerate(sequence) if opp.parse_date(r["date"]) > end.date()}
+    history = []
+    if full_weather or any(a and a.get("survey_date") for a in anchors.values()):
+        since = "1900-01-01" if full_weather else start.date().isoformat()
+        history = storage.get_weather_daily_rows_by_date_range(site_id, since, cutoff)
+    history = [r for r in history + supplied_history if r.get("data_source") != "mock_seed"]
+    weather = pd.DataFrame(history + forecast)
     weather["date"] = pd.to_datetime(weather["date"])
-    w = interval.weather_frame(weather.drop_duplicates("date", keep="last"))
+    weather = weather.drop_duplicates("date", keep="last")
+    extra = _model_weather(weather, site_id)[interval.WEATHER_COLUMNS] if full_weather else None
+    w = interval.weather_frame(weather.rename(columns={
+        "temp_avg_c": "temperature", "precip_sum": "precipitation"}))
     surveys = pd.DataFrame(storage.get_observation_rows_between_dates(
         site_id, batch_id, "1900-01-01", max(dates)))
     histories = {k: interval.records(surveys, k, "survey_date", "growth_stage")
@@ -107,11 +108,13 @@ def _interval_rows(site_id, batch_id, supplied_history, forecast, dates, cutoff,
         stamp = pd.Timestamp(day)
         row = dict(date=stamp.date(), site_id=site_id,
                    temp_avg_c=w.at[stamp, "temperature"], interval_inputs={})
+        daily = extra.loc[stamp].to_dict() if extra is not None else {}
         for target, history_values in histories.items():
             prior = [r for r in history_values if r[0] < stamp]
             if not prior:
                 prior = [(end, 0.0, np.nan)]
-            row["interval_inputs"][target] = interval.build(w, prior, stamp, sow)
+            row["interval_inputs"][target] = interval.build(w, prior, stamp, gdd[stamp.date()])
+            row["interval_inputs"][target].update(daily)
             for observed_day, value, _ in history_values:
                 if observed_day == stamp:
                     row[target] = value
@@ -163,15 +166,15 @@ def _rolling_forecast_next_n_days(
         gap = (day - anchor_date).days
         if gap <= 0:
             raise ValueError("预测日期必须晚于基准日期")
+        # 低温日的预测结果始终为零，原始实测仍可作为后续日期的基准。
         endpoint = dict(row, gap_days=gap)
+        if opp.is_cold_day(endpoint):
+            endpoint.pop(target, None)
         predicted = opp.resolve_predictions(
-            row, disease_key, anchor,
+            endpoint, disease_key, anchor,
             lambda prev: _predict_endpoint(bundle, endpoint, prev, target), targets=[target],
         )
-        if bundle.get("prediction_type") == "interval_delta" and row.get(target) is None:
-            # Also keep the baseline when the shared cold-weather rule returns zero.
-            predicted = np.maximum(predicted, anchor)
-        result = _build_prediction_result_row(disease_key, row, anchor, predicted, model_type)
+        result = _build_prediction_result_row(disease_key, endpoint, anchor, predicted, model_type)
         result.update(base_observation_date=anchor_date.isoformat(), gap_days=gap)
         prediction_results.append(result)
 
@@ -202,19 +205,14 @@ def _build_future_rows_daily(
     package_root = str(Path(__file__).resolve().parent / "xgboost")
     if package_root not in sys.path:
         sys.path.append(package_root)
-    from maize.features import BASE, model_weather, stage_code
+    from maize.features import stage_code
 
     rows = opp.build_future_prediction_rows(
         history_daily_rows, forecast_daily_rows, site_id, predict_dates, 0.0)
     daily = opp.build_continuous_daily_weather_rows(history_daily_rows, forecast_daily_rows)
     frame = pd.DataFrame(daily)
     frame["date"] = pd.to_datetime(frame["date"])
-    frame["site_id"] = site_id
-    weather = frame[cfg.SEQ_FEATURES].copy()
-    weather.columns = BASE
-    for key in ("pressure", "pressure_min", "pressure_max"):
-        weather[key] *= 10  # kPa -> hPa
-    weather = model_weather(weather.assign(date=frame.date, site_id=site_id)).set_index("date")
+    weather = _model_weather(frame, site_id)
     for row in rows:
         prior = storage.get_latest_observation_on_or_before_date(
             site_id, batch_id, (row["date"] - timedelta(days=1)).isoformat())
@@ -250,8 +248,11 @@ def run_all_diseases_prediction_and_save(
     if not modes <= {"interval_delta", "daily_change"}:
         raise ValueError("未知 XGBoost 预测类型")
     if "interval_delta" in modes:
+        full_weather = any(b["prediction_type"] == "interval_delta" and
+                           "temperature" in b["feature_columns"]["index"] for b in bundles.values())
         interval_rows = _interval_rows(site_id, batch_id, history_daily_rows, forecast_daily_rows, predict_dates,
-                                       history_end_date_str, last_observed_by_disease)
+                                       history_end_date_str, last_observed_by_disease,
+                                       full_weather=full_weather)
     if "daily_change" in modes:
         legacy_rows = _build_future_rows_daily(
             history_daily_rows, forecast_daily_rows, site_id, batch_id, predict_dates)

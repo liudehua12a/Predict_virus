@@ -409,15 +409,19 @@ def attach_observations(rows, site_id, batch_id):
                     row[key] = by_date[day][key]
 
 
+def is_cold_day(row):
+    temp = row.get("temp_avg_c")
+    if temp is None and "weather_seq_21" in row:
+        temp = row["weather_seq_21"][-1, cfg.SEQ_FEATURES.index("temp_avg_c")]
+    return temp is not None and float(temp) < 10
+
+
 def resolve_predictions(row, disease_key, previous, predict, *, targets=None):
     """实测逐项优先，低温时只将缺少实测的指标置零。"""
     keys = targets or cfg.DISEASE_CONFIGS[disease_key]["targets"]
     actual = [row.get(k) for k in keys]
     known = [v is not None and np.isfinite(float(v)) for v in actual]
-    temp = row.get("temp_avg_c")
-    if temp is None and "weather_seq_21" in row:
-        temp = row["weather_seq_21"][-1, cfg.SEQ_FEATURES.index("temp_avg_c")]
-    if all(known) or (temp is not None and float(temp) < 10):
+    if all(known) or is_cold_day(row):
         values = np.zeros(len(keys))
     else:
         values = np.array(predict(previous), dtype=float, copy=True)

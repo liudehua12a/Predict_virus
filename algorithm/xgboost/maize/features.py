@@ -255,7 +255,11 @@ def excel_dates(series):
 
 
 def weather_2025(path):
-    book = pd.ExcelFile(path)
+    with pd.ExcelFile(path) as book:
+        return _weather_2025_sheets(book)
+
+
+def _weather_2025_sheets(book):
     if len(book.sheet_names) < 12:
         raise ValueError("2025气象文件需要站点表和11个逐日气象工作表")
     blocks = []

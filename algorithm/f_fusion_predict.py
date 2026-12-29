@@ -115,8 +115,12 @@ def predict_row(
     单日预测核心（融合逻辑在此）：
     - 若 bundle 内含 fusion 配置，读取 fusion.lstm 与 fusion.xgb 子模型
     - 使用 alpha 权重做线性融合：pred = alpha * pred_left + (1 - alpha) * pred_right
-    - 否则回退为单模型预测
+    - 否则使用已打包的模型预测
+    - 融合完成后，发病率和病情指数各自的负增量按零处理
     """
+    if opp.is_cold_day(row):
+        return np.zeros(2, dtype=np.float32)
+
     fusion_cfg = bundle.get("fusion") if isinstance(bundle, dict) else None
     if fusion_cfg:
         left = fusion_cfg.get("lstm") or fusion_cfg.get("left") or fusion_cfg.get("a")
@@ -129,9 +133,14 @@ def predict_row(
 
         pred_left = _predict_from_bundle(left, row, previous_targets)
         pred_right = _predict_from_bundle(right, row, previous_targets)
-        return pred_left * alpha + pred_right * (1.0 - alpha)
+        predicted = pred_left * alpha + pred_right * (1.0 - alpha)
+    else:
+        predicted = _predict_from_bundle(bundle, row, previous_targets)
 
-    return _predict_from_bundle(bundle, row, previous_targets)
+    if previous_targets is None:
+        return predicted
+    # 等价于 previous + max(predicted - previous, 0)，实测覆盖仍由 resolve_predictions 处理。
+    return np.maximum(predicted, previous_targets)
 
 
 def _rolling_forecast_next_n_days(
@@ -241,7 +250,7 @@ def run_all_diseases_prediction_and_save(
     disease_order = ["gray", "blight", "white"]
 
     print(
-        f"[ForecastParams] init_alpha={init_alpha}, init_cap={init_cap}, monotonic_output=False"
+        f"[ForecastParams] init_alpha={init_alpha}, init_cap={init_cap}, monotonic_output=True"
     )
 
     future_rows = opp.build_future_prediction_rows(
@@ -306,7 +315,7 @@ def run_all_diseases_prediction_and_save(
         "params": {
             "init_alpha": init_alpha,
             "init_cap": init_cap,
-            "monotonic_output": False,
+            "monotonic_output": True,
         },
     }
 

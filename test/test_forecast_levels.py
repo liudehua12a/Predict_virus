@@ -34,6 +34,7 @@ def test_forecast():
                         get_latest_observation_on_or_before_date=Mock(return_value=None),
                         get_observation_rows_between_dates=Mock(return_value=[partial, full]),
                         ):
+        storage.create_weather_daily_table()
         storage.create_disease_prediction_table()
         for module, params in [(fusion, dict(model_type="LSTM+XGBoost")),
                                (xgb, dict(model_type="XGBoost")), (lstm, dict(stage_code=10))]:
@@ -47,7 +48,7 @@ def test_forecast():
                 rows = result["results_by_disease"][k]
                 if module is xgb:
                     assert all(not any("target_1" in key for key in row) for row in rows)
-                    assert [r["pred_target_2_value"] for r in rows[:3]] == [0, 40.123456, 60]
+                    assert [r["pred_target_2_value"] for r in rows[:3]] == [0, 0, 0]
                     assert rows[3]["pred_target_2_value"] > 0
                     with closing(storage.get_connection()) as conn:
                         saved = conn.execute(
@@ -55,12 +56,40 @@ def test_forecast():
                             (result["prediction_run_id"],)).fetchall()
                     assert len(saved) == len(days)
                     assert all(r[k+"_incidence"] is None for r in saved)
+                    assert all(r[k+"_risk_level"] == "0级" for r in saved[:3])
                     assert [r[k+"_index"] for r in saved] == [r["pred_target_2_value"] for r in rows]
                     continue
                 values = [(r["pred_target_1_value"], r["pred_target_2_value"],
                            r["pred_overall_risk"]) for r in rows]
                 assert values[:3] == [(0, 0, "0级"), (0, 40.123456, "4级"), (85, 60, "5级")]
                 assert values[3][0] > 0
+
+
+def test_fusion_nonnegative_change():
+    import numpy as np
+
+    previous = np.array([0.5, 0.2], dtype=np.float32)
+    # 先融合再限制增量，两个子模型的正负变化可以相互抵消。
+    weighted = {"fusion": {"alpha": 0.5,
+                           "lstm": {"predict_row": lambda row, prev: [0.1, 0.1]},
+                           "xgb": {"predict_row": lambda row, prev: [0.7, 0.5]}}}
+    np.testing.assert_allclose(fusion.call_predict_row(weighted, {}, previous), [0.5, 0.3])
+    np.testing.assert_array_equal(
+        fusion.call_predict_row(weighted, {"temp_avg_c": 9}, previous), [0, 0])
+
+    predict = Mock(side_effect=[[0.6, 0.1], [0.4, 0.1], [0.05, 0.3]])
+    daily = [dict(date=f"2026-07-0{i}", site_id=1, temp_avg_c=temp)
+             for i, temp in enumerate([10, 20, 20, 9], 1)]
+    daily[1]["gray_incidence"] = 10
+    daily[3]["gray_index"] = 5
+    rows = fusion._rolling_forecast_next_n_days(
+        {"predict_row": predict}, "gray", daily,
+        last_observed_values={"gray_incidence": 50, "gray_index": 20})
+    assert [(r["pred_target_1_value"], r["pred_target_2_value"]) for r in rows] == [
+        (60, 20), (10, 20), (10, 30), (0, 5)]
+    assert predict.call_count == 3
+    np.testing.assert_allclose(predict.call_args_list[1].args[1], [0.6, 0.2])
+    np.testing.assert_allclose(predict.call_args_list[2].args[1], [0.1, 0.2])
 
 
 def test_xgb_endpoint():
@@ -90,11 +119,12 @@ def test_xgb_endpoint():
     values = xgb._rolling_forecast_next_n_days(
         bundle, "gray", rows, last_observed_values=anchors["gray"],
         observed_by_date={"2026-07-08": {"gray_index": 25}})
-    assert [r["pred_target_2_value"] for r in values] == [13, 0, 22, 25, 23]
+    assert [r["pred_target_2_value"] for r in values] == [13, 0, 22, 0, 23]
     assert [r["gap_days"] for r in values] == [3, 4, 6, 7, 2]
     assert [c.args[0][0, 0] for c in model.predict.call_args_list] == [10, 10, 25]
 
 
 if __name__ == "__main__":
+    test_fusion_nonnegative_change()
     test_xgb_endpoint()
     test_forecast()

@@ -1,135 +1,91 @@
-"""Site-grouped full-feature validation for the joint disease models."""
-
+"""Train 84-column interval XGBoost without elevation. Run python train.py."""
 import json
-import optuna
-import pandas as pd
+import joblib
 import numpy as np
+import pandas as pd
 import xgboost as xgb
 from sklearn.model_selection import GroupKFold
-from maize import features as data
-from maize.training import (
-    ROOT,
-    TEST_SITES,
-    PARAMS,
-    samples,
-    save_model,
-    export_bundles,
-    di_levels,
-    load_tables,
-    parse_args,
-)
+from maize import features as f, interval
+from maize.training import ROOT, TEST_SITES, load_sources, samples, PARAMS
 
-DEST = ROOT / "outputs_index"
+OUT = ROOT / "outputs_84"
+CONFIGS = [(d, n, loss) for d,n in [(1,40), (2,60), (3,100)]
+           for loss in ("reg:squarederror", "reg:absoluteerror")]
 
 
-def grade_rows(held, target, X, truth, pred):
-    rows = held.loc[X.index, ["site_id", "date"]].copy()
-    rows.columns = ["站点", "调查日期"]
-    rows["病害"] = data.TARGET_NAMES[target].removesuffix("病情指数")
-    rows["实测DI"], rows["预测DI"] = truth, pred
-    rows["实测等级"], rows["预测等级"] = di_levels(truth), di_levels(pred)
-    return rows
+def fit(x, y, config):
+    depth, rounds, loss = config
+    params = dict(PARAMS, max_depth=depth, n_estimators=rounds, base_score=0.0, objective=loss)
+    return xgb.XGBRegressor(**params).fit(x, y)
 
 
-def save_grades(parts):
-    result = pd.concat(parts, ignore_index=True)
-    result.to_csv(DEST / "reports" / "di_predictions.csv", index=False, encoding="utf-8-sig")
-    counts = pd.crosstab([result["病害"], result["实测等级"]], result["预测等级"], dropna=False)
-    counts.to_csv(DEST / "reports" / "di_confusion_matrix.csv", encoding="utf-8-sig")
-    return counts
+def choose(x, y, groups, start, truth):
+    scores = []
+    folds = list(GroupKFold(min(5, groups.nunique())).split(x, groups=groups))
+    for cfg in CONFIGS:
+        p = np.empty(len(x))
+        for i, j in folds:
+            model = fit(x.iloc[i], y[i], cfg)
+            p[j] = model.predict(x.iloc[j])
+        scores.append((float(np.abs(np.clip(start+np.maximum(p,0), 0, 100)-truth).mean()), cfg))
+    return min(scores, key=lambda item: item[0])
 
 
 def main():
-    args = parse_args()
-    combined = load_tables(args.cached_2026)
-    held = combined[combined.site_id.isin(TEST_SITES)]
-    dev = combined[~combined.site_id.isin(TEST_SITES)]
-    columns = data.FEATURES
-    folds = []
-    for i, j in GroupKFold(5).split(dev, groups=dev.site_id):
-        a, b = dev.iloc[i], dev.iloc[j]
-        assert set(a.site_id).isdisjoint(b.site_id)
-        folds.append(sorted(b.site_id.unique()))
-    assert set(held.site_id) == set(TEST_SITES)
-    rounds = sorted(
-        {1, 5, args.max_rounds, *range(10, args.max_rounds + 1, 10)}
-        & set(range(1, args.max_rounds + 1))
-    )
-    (DEST / "reports").mkdir(parents=True, exist_ok=True)
-    (DEST / "trials").mkdir(parents=True, exist_ok=True)
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
-    report = dict(folds=folds, test_sites=TEST_SITES, round_grid=rounds,
-                  trials=args.trials, seed=42, optuna=optuna.__version__, targets={})
-    for target in data.TARGETS:
-        X, y, start, gap, truth = samples(dev, target, columns)
-        groups = dev.loc[X.index, "site_id"]
-        masks = [groups.isin(sites).to_numpy() for sites in folds]
-        assert np.all(np.sum(masks, axis=0) == 1) and all(v.any() for v in masks)
-        baseline = [float(np.mean(abs(start[v]-truth[v]))) for v in masks]
-        splits = [(X.loc[~v], y[~v], X.loc[v].to_numpy(), v) for v in masks]
-
-        def objective(trial):
-            params = dict(PARAMS,
-                max_depth=trial.suggest_int("max_depth", 1, 5),
-                learning_rate=trial.suggest_float("learning_rate", .01, .2, log=True),
-                min_child_weight=trial.suggest_int("min_child_weight", 1, 30),
-                subsample=trial.suggest_float("subsample", .6, 1.),
-                colsample_bytree=trial.suggest_float("colsample_bytree", .4, 1.),
-                reg_lambda=trial.suggest_float("reg_lambda", .1, 100., log=True),
-                reg_alpha=trial.suggest_float("reg_alpha", 0., 5.),
-            )
-            scores = []
-            for A, label, V, v in splits:
-                booster = xgb.XGBRegressor(**params, n_estimators=rounds[-1]).fit(A,label).get_booster()
-                curve = []
-                for k in rounds:
-                    rate = booster.inplace_predict(V, iteration_range=(0,k))
-                    pred = np.clip(start[v] + gap[v]*rate, 0, 100)
-                    curve.append(float(np.mean(abs(pred-truth[v]))))
-                scores.append(curve)
-            mean = np.mean(scores, axis=0)
-            best = int(mean.argmin())
-            trial.set_user_attr("rounds", rounds[best])
-            trial.set_user_attr("scores", scores)
-            return float(mean[best])
-
-        study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
-        study.enqueue_trial({k:v for k,v in PARAMS.items() if k not in ("objective","random_state","n_jobs")} | {"reg_alpha":0.})
-        study.optimize(objective, n_trials=args.trials)
-        best = study.best_trial
-        report["targets"][target] = dict(
-            features=columns, parameters=PARAMS | best.params, rounds=best.user_attrs["rounds"],
-            fold_mae=best.user_attrs["scores"], baseline=baseline, cv_mae=best.value,
-            original_cv=study.trials[0].value, best_trial=best.number)
-        pd.DataFrame([dict(trial=t.number, cv_mae=t.value, rounds=t.user_attrs["rounds"], **t.params)
-                      for t in study.trials]).to_csv(DEST/"trials"/(target+"_trials.csv"), index=False)
-        print(target, best.number, best.value, flush=True)
-
-    # Freeze all six choices before evaluating any held-out observations.
-    (DEST / "reports" / "best_parameters.json").write_text(json.dumps(report, indent=2, allow_nan=False),encoding="utf8")
-    lines = ["# Optuna 分组五折验证", "",
-             "按年度站点分组。原配置与调参后的验证 MAE 均用于选参，可能偏乐观。基线为沿用上次调查值。", "",
-             "|指标|原配置验证 MAE|优化验证 MAE|验证基线|轮数|测试数|测试 MAE|测试基线|",
-             "|---|---:|---:|---:|---:|---:|---:|---:|"]
-    grades = []
-    for target, info in report["targets"].items():
-        X,y,*_ = samples(dev,target,columns)
-        model = xgb.XGBRegressor(**info["parameters"], n_estimators=info["rounds"]).fit(X,y)
-        booster = save_model(DEST, model, "models", target)
-        V, _, a, g, b = samples(held, target, columns)
-        pred = np.clip(a + g * booster.predict(xgb.DMatrix(V)), 0, 100)
-        if target.endswith("_index"):
-            grades.append(grade_rows(held, target, V, b, pred))
-        info.update(test_mae=float(np.mean(abs(pred-b))), test_baseline=float(np.mean(abs(a-b))), test_n=len(b))
-        lines.append(f"|{data.TARGET_NAMES[target]}|{info['original_cv']:.4f}|{info['cv_mae']:.4f}|"
-                     f"{np.mean(info['baseline']):.4f}|{info['rounds']}|{len(b)}|"
-                     f"{info['test_mae']:.4f}|{info['test_baseline']:.4f}|")
-    save_grades(grades)
-    (DEST / "reports" / "metrics.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf8"
-    )
-    (DEST / "reports" / "cross_validation.md").write_text("\n".join(lines) + "\n", encoding="utf8")
-    export_bundles(DEST / "models")
+    OUT.mkdir(exist_ok=True)
+    sources = load_sources(True)
+    table = pd.concat([f.training_table(w,d)[0] for w,d in sources], ignore_index=True)
+    results, choices = [], {}
+    for target in f.TARGETS:
+        old, rate, start, gap, truth = samples(table, target, f.FEATURES)
+        rows = table.loc[old.index]
+        x = interval.full_design(sources, rows, target)
+        np.testing.assert_allclose(x.previous_index, start)
+        np.testing.assert_allclose(x.gap_days, gap)
+        year = rows.date.dt.year.to_numpy()
+        held = rows.site_id.isin(TEST_SITES).to_numpy()
+        name = "xg_full_bundle_" + target.split("_")[0] + ".pt"
+        for split, train, test in [
+            ("year", year==2025, year==2026), ("site", ~held, held)]:
+            delta = np.maximum(truth-start, 0)
+            score, cfg = choose(x[train], delta[train], rows.site_id[train],
+                                start[train], truth[train])
+            model = fit(x[train], delta[train], cfg)
+            if split == "site":
+                legacy = joblib.load(ROOT/"legacy_backup"/name)["models"]["index"]
+                model.save_model(OUT/(target+".json"))
+                joblib.dump(dict(prediction_type="interval_delta", targets=[target],
+                                 feature_columns={"index": interval.FULL_COLUMNS}, models={"index": model}),
+                            OUT/name)
+            else:
+                # No 2026 labels used for selecting the old model's settings.
+                legacy = xgb.XGBRegressor(**PARAMS, n_estimators=100).fit(old[train],rate[train])
+            direct = xgb.XGBRegressor(**PARAMS, n_estimators=100).fit(x[train],truth[train])
+            a, g = start[test], gap[test]
+            pred = dict(persist=a, linear=a+g*x.previous_growth_rate[test].fillna(0).to_numpy(),
+                        old=a+g*legacy.predict(old[test]), direct=direct.predict(x[test]),
+                        new=a+np.maximum(model.predict(x[test]), 0))
+            pred["new"][x.temperature[test].to_numpy() < 10] = 0.0
+            part = rows.loc[test, ["date","site_id"]].copy()
+            part = part.assign(target=target, split=split, gap=g, truth=truth[test])
+            for key, p in pred.items():
+                part[key] = np.clip(p,0,100)
+            results.append(part)
+            choices[target+"_"+split] = dict(cv_mae=score, columns=interval.FULL_COLUMNS, config=cfg,
+                                               train_n=int(train.sum()), test_n=int(test.sum()),
+                                               missing_gdd=int(x.gdd_cum[test].isna().sum()))
+    df = pd.concat(results, ignore_index=True)
+    df.to_csv(OUT/"predictions.csv", index=False, encoding="utf-8-sig")
+    metrics = []
+    for (split,target), part in df.groupby(["split","target"]):
+        for key in pred:
+            err = part[key]-part.truth
+            metrics.append(dict(split=split,target=target,model=key,n=len(err),
+                                mae=err.abs().mean(),rmse=np.sqrt((err**2).mean()),bias=err.mean()))
+    report = pd.DataFrame(metrics)
+    report.to_csv(OUT/"metrics.csv", index=False)
+    print(report.pivot(index=["split","target"],columns="model",values="mae"))
+    (OUT/"selection.json").write_text(json.dumps(choices,indent=2),encoding="utf8")
 
 
 if __name__ == "__main__":

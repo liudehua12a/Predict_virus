@@ -1,22 +1,17 @@
 # 玉米叶斑病预测 · XGBoost
 
-合并 2025、2026 年数据，采用 69 个输入特征，对大斑病、灰斑病和白斑病分别训练发病株率及病情指数的日变化率模型。
+独立 XGBoost 使用 84 维输入，不含海拔。大斑病、灰斑病和白斑病分别预测自最近一次实测以来的病情指数增量。每个目标日独立计算，日均温低于 10℃ 时输出 0。
 
 ## 快速开始
 
-使用 Python 3.12，在 train.py 所在目录运行。完整包包含原始数据、2026 年清洗缓存和已训练模型。源码包需要先将下表四份 Excel 放入 data/raw/。
+在项目虚拟环境中进入 train.py 所在目录。训练使用 2025 年两份原始表、2026 年清洗缓存及 legacy_backup/ 下的旧模型。旧模型仅用于指标对比。
 
 ```powershell
-python -m pip install -r requirements.txt
-python -B -m unittest
 python -B train.py
+python -B -m unittest discover -s tests
 ```
 
-首次运行会清洗数据。已有缓存时可用以下命令跳过 2026 年清洗，2025 年仍读取原始 Excel。重新训练会更新 outputs/ 中的同名文件。
-
-```powershell
-python -B train.py --cached-2026 --trials 40 --max-rounds 300
-```
+重新训练会更新 outputs_84/ 中的同名文件。应用从 ../models/Xgboost/ 加载三个模型包。测试会对比该目录中的正式模型与 outputs_84/predictions.csv 的留站预测。
 
 ## 数据文件
 
@@ -29,15 +24,12 @@ python -B train.py --cached-2026 --trials 40 --max-rounds 300
 
 ## 项目结构
 
-- train.py 为唯一训练入口。maize/features.py 负责清洗和特征工程，maize/training.py 负责样本构建、参数和模型导出。
-- tests/ 保存特征和等级边界测试。[特征说明](docs/features.md) 列出全部 69 项输入。
+- train.py 固定使用 [maize/interval.py](maize/interval.py) 的 FULL_COLUMNS。原有 68 列与区间模型 19 列合并，重叠的 previous_index、previous_stage、gdd_cum 采用区间模型的定义。积温计算使用发布前 28 天至目标日的气温。
 - data/processed/ 保存 2026 年逐日及逐小时气象、调查数据和清洗记录。
-- outputs/models/ 保存六个 XGBoost 模型、配置和三个 joblib 模型包（.pt）。
-- outputs/trials/ 保存各目标的 Optuna 搜索记录。
-- outputs/reports/ 包含 cross_validation.md、metrics.json、best_parameters.json、di_predictions.csv 和 di_confusion_matrix.csv。
+- outputs_84/ 保存三个留站模型包、原生模型、参数与特征顺序（selection.json）、逐条预测（predictions.csv）和评估指标（metrics.csv）。new 列对应 84 维预测。
 
 ## 验证与分级
 
-按年度站点编号分五折，用五折等权平均 MAE 选择超参数及轮数，再对整个开发集重训。2026 年 021–023 站点仅参与最终测试。历史实验已查看过这些站点的结果。评估使用截至调查日的实况气象和上次有效调查值。
+按年度站点编号分五折，用所有折外样本的平均绝对误差选参。留站实验保留定2026-021 至 023 用于测试。跨年实验用 2025 年训练、2026 年测试。回测采用实况气象和上次有效调查值。
 
-最终病情指数按舍入前 DI 分级。DI ≤ 5 为低，5 < DI ≤ 30 为中，DI > 30 为高。混淆矩阵行为实测，列为预测。当前测试样本的实测等级均为低。
+三种病害的平均 MAE 为留站 0.1083、留站训练集内五折验证 1.8775、跨年 2.3604。每种病害只有 14 条留站样本，其中白斑病实测值全部为零。线上等级由 ../a_config.py 中的 classify_risk 计算。
