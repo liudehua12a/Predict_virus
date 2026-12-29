@@ -58,6 +58,79 @@ def _build_prediction_result_row(disease_key, row, prev_targets, pred_targets, m
     }
 
 
+
+def _sowing_date(site_id, batch_id):
+    from contextlib import closing
+    import sqlite3
+    with closing(storage.get_connection()) as conn:
+        try:
+            row = conn.execute("SELECT sowing_date FROM survey_batch WHERE site_id=? AND batch_id=?",
+                               (site_id, batch_id)).fetchone()
+        except sqlite3.OperationalError as exc:
+            if "no such table: survey_batch" in str(exc):
+                return None
+            raise
+    return row[0] if row and row[0] else None
+
+
+def _interval_rows(site_id, batch_id, supplied_history, forecast, dates, cutoff, anchors):
+    """Use real daily records; avoid 28-day truncation and copied padding."""
+    import sys
+    from pathlib import Path
+    import pandas as pd
+    root = str(Path(__file__).resolve().parent / "xgboost")
+    if root not in sys.path:
+        sys.path.append(root)
+    from maize import interval, features
+
+    end = pd.Timestamp(cutoff)
+    earliest = min([end] + [pd.Timestamp(a["survey_date"]) for a in anchors.values()
+                            if a and a.get("survey_date")])
+    sow = pd.to_datetime(_sowing_date(site_id, batch_id))
+    start = earliest - pd.Timedelta(days=13)
+    if pd.notna(sow):
+        start = min(start, sow)
+    history = [r for r in supplied_history if r.get("data_source") != "mock_seed"]
+    if pd.notna(sow) or any(a and a.get("survey_date") for a in anchors.values()):
+        history = storage.get_weather_daily_rows_by_date_range(
+            site_id, start.date().isoformat(), cutoff) + history
+    weather = pd.DataFrame(history + forecast).rename(columns={
+        "temp_avg_c": "temperature", "precip_sum": "precipitation"})
+    weather["date"] = pd.to_datetime(weather["date"])
+    w = interval.weather_frame(weather.drop_duplicates("date", keep="last"))
+    surveys = pd.DataFrame(storage.get_observation_rows_between_dates(
+        site_id, batch_id, "1900-01-01", max(dates)))
+    histories = {k: interval.records(surveys, k, "survey_date", "growth_stage")
+                 for k in features.TARGETS}
+    rows = []
+    for day in sorted(dates):
+        stamp = pd.Timestamp(day)
+        row = dict(date=stamp.date(), site_id=site_id,
+                   temp_avg_c=w.at[stamp, "temperature"], interval_inputs={})
+        for target, history_values in histories.items():
+            prior = [r for r in history_values if r[0] < stamp]
+            if not prior:
+                prior = [(end, 0.0, np.nan)]
+            row["interval_inputs"][target] = interval.build(w, prior, stamp, sow)
+            for observed_day, value, _ in history_values:
+                if observed_day == stamp:
+                    row[target] = value
+        rows.append(row)
+    return rows
+
+
+def _predict_endpoint(bundle, endpoint, prev, target):
+    if bundle.get("prediction_type") != "interval_delta":
+        return mt.predict_row(bundle, endpoint, prev)
+    features = dict(endpoint["interval_inputs"][target], previous_index=prev[0]*100)
+    if features["gap_days"] != endpoint["gap_days"]:
+        raise ValueError("调查基准与区间特征不一致")
+    columns = bundle["feature_columns"]["index"]
+    vector = np.asarray([[features[k] for k in columns]], dtype=np.float32)
+    delta = bundle["models"]["index"].predict(vector)
+    return np.clip(prev + np.maximum(delta.astype(float), 0)/100, 0, 1)
+
+
 def _rolling_forecast_next_n_days(
     bundle: dict,
     disease_key: str,
@@ -93,8 +166,11 @@ def _rolling_forecast_next_n_days(
         endpoint = dict(row, gap_days=gap)
         predicted = opp.resolve_predictions(
             row, disease_key, anchor,
-            lambda prev: mt.predict_row(bundle, endpoint, prev), targets=[target],
+            lambda prev: _predict_endpoint(bundle, endpoint, prev, target), targets=[target],
         )
+        if bundle.get("prediction_type") == "interval_delta" and row.get(target) is None:
+            # Also keep the baseline when the shared cold-weather rule returns zero.
+            predicted = np.maximum(predicted, anchor)
         result = _build_prediction_result_row(disease_key, row, anchor, predicted, model_type)
         result.update(base_observation_date=anchor_date.isoformat(), gap_days=gap)
         prediction_results.append(result)
@@ -166,26 +242,28 @@ def run_all_diseases_prediction_and_save(
 
     prediction_run_id = storage.build_prediction_run_id()
 
-    storage.disable_current_prediction_rows(
-        site_id=site_id,
-        batch_id=batch_id,
-        model_type=model_type,
-        predict_dates=predict_dates,
-    )
-
     all_results = {}
     disease_order = ["gray", "blight", "white"]
 
-    future_rows = _build_future_rows_daily(
-        history_daily_rows, forecast_daily_rows, site_id, batch_id, predict_dates)
-    opp.attach_observations(future_rows, site_id, batch_id)
+    bundles = {k: load_full_bundle_for_disease(k, model_type) for k in disease_order}
+    modes = {v.get("prediction_type") for v in bundles.values()}
+    if not modes <= {"interval_delta", "daily_change"}:
+        raise ValueError("未知 XGBoost 预测类型")
+    if "interval_delta" in modes:
+        interval_rows = _interval_rows(site_id, batch_id, history_daily_rows, forecast_daily_rows, predict_dates,
+                                       history_end_date_str, last_observed_by_disease)
+    if "daily_change" in modes:
+        legacy_rows = _build_future_rows_daily(
+            history_daily_rows, forecast_daily_rows, site_id, batch_id, predict_dates)
+        opp.attach_observations(legacy_rows, site_id, batch_id)
     # 宽表只记录本轮共同起点，各病害的实际基准日期随结果返回。
     dates = {(last_observed_by_disease.get(k) or {}).get("survey_date") or history_end_date_str
              for k in disease_order}
     common_date = next(iter(dates)) if len(dates) == 1 else None
     base_source_type = "observation" if any(last_observed_by_disease.values()) else "zero_init"
     for idx, disease_key in enumerate(disease_order):
-        bundle = load_full_bundle_for_disease(disease_key, model_type=model_type)
+        bundle = bundles[disease_key]
+        future_rows = interval_rows if bundle["prediction_type"] == "interval_delta" else legacy_rows
         disease_last_observed = last_observed_by_disease.get(disease_key)
 
         disease_results = _rolling_forecast_next_n_days(
@@ -203,6 +281,17 @@ def run_all_diseases_prediction_and_save(
             if isinstance(row, dict) and "model_type" not in row:
                 row["model_type"] = model_type
 
+        all_results[disease_key] = disease_results
+
+    storage.disable_current_prediction_rows(
+        site_id=site_id,
+        batch_id=batch_id,
+        model_type=model_type,
+        predict_dates=predict_dates,
+    )
+
+    for idx, disease_key in enumerate(disease_order):
+        disease_results = all_results[disease_key]
         allow_insert = (idx == 0)
 
         storage.insert_or_update_prediction_rows_for_one_disease(
@@ -217,8 +306,6 @@ def run_all_diseases_prediction_and_save(
             base_source_id=None,
             allow_insert=allow_insert,
         )
-
-        all_results[disease_key] = disease_results
 
     storage.validate_prediction_run_completeness(
         prediction_run_id=prediction_run_id,
